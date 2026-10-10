@@ -1,36 +1,28 @@
-from sqlalchemy import create_engine, inspect, text
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+import os
+from motor.motor_asyncio import AsyncIOMotorClient
+from .config import MONGODB_URL
 
-from .config import DATABASE_URL
+class Database:
+    client: AsyncIOMotorClient = None
+    db = None
 
-connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
-engine = create_engine(DATABASE_URL, connect_args=connect_args)
-SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+db = Database()
 
+async def connect_to_mongo():
+    """Initializes the MongoDB connection."""
+    db.client = AsyncIOMotorClient(MONGODB_URL)
+    db.db = db.client.get_database()
+    print("Connected to MongoDB Atlas")
 
-class Base(DeclarativeBase):
-    pass
-
-
-def create_schema() -> None:
-    """Crée les tables et ajoute les nouvelles colonnes facultatives aux tables existantes.
-
-    Palliatif en attendant Alembic : ne gère que l'ajout de colonnes nullables.
-    """
-    Base.metadata.create_all(engine)
-    inspector = inspect(engine)
-    with engine.begin() as conn:
-        for table in Base.metadata.sorted_tables:
-            existing = {c["name"] for c in inspector.get_columns(table.name)}
-            for column in table.columns:
-                if column.name not in existing and column.nullable:
-                    col_type = column.type.compile(dialect=engine.dialect)
-                    conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN "{column.name}" {col_type}'))
-
+async def close_mongo_connection():
+    """Closes the MongoDB connection."""
+    if db.client:
+        db.client.close()
+        print("MongoDB connection closed")
 
 def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+    """
+    Dependency that returns the MongoDB database instance.
+    Note: MongoDB is naturally async, so we return the db object directly.
+    """
+    return db.db
