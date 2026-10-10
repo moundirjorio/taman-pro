@@ -1,21 +1,17 @@
 from dataclasses import asdict, dataclass
 from urllib.parse import urlencode
 
-from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, selectinload
-
 from .config import LISTINGS_PER_PAGE
 from .constants import SORTS
-from .models import Listing
 
+# MongoDB Ordering Maps
 ORDERINGS = {
-    "recent": [Listing.created_at.desc()],
-    "price_asc": [Listing.price_mad.asc(), Listing.created_at.desc()],
-    "price_desc": [Listing.price_mad.desc(), Listing.created_at.desc()],
-    "km_asc": [Listing.mileage_km.asc(), Listing.created_at.desc()],
-    "year_desc": [Listing.year.desc(), Listing.created_at.desc()],
+    "recent": [("created_at", -1)],
+    "price_asc": [("price_mad", 1), ("created_at", -1)],
+    "price_desc": [("price_mad", -1), ("created_at", -1)],
+    "km_asc": [("mileage_km", 1), ("created_at", -1)],
+    "year_desc": [("year", -1), ("created_at", -1)],
 }
-
 
 @dataclass
 class Filters:
@@ -33,7 +29,6 @@ class Filters:
     page: int = 1
 
     def params(self, exclude: tuple[str, ...] = (), **overrides) -> dict:
-        """Filtres non vides, pour reconstruire les URLs (pagination, tri)."""
         values = {**asdict(self), **overrides}
         return {
             k: v for k, v in values.items()
@@ -48,11 +43,9 @@ class Filters:
         fields = ("brand", "fuel", "gearbox", "price_min", "price_max", "year_min", "year_max", "km_max")
         return sum(1 for f in fields if getattr(self, f) not in ("", None))
 
-
 def _int(value: str | None) -> int | None:
     raw = (value or "").replace(" ", "").replace(" ", "")
     return int(raw) if raw.isdigit() else None
-
 
 def parse_filters(params) -> Filters:
     sort = params.get("sort", "recent")
@@ -71,42 +64,45 @@ def parse_filters(params) -> Filters:
         page=max(_int(params.get("page")) or 1, 1),
     )
 
-
-def search_listings(db: Session, f: Filters, per_page: int = LISTINGS_PER_PAGE) -> tuple[list[Listing], int]:
-    stmt = select(Listing).where(Listing.status == "active")
+async def search_listings(db, f: Filters, per_page: int = LISTINGS_PER_PAGE) -> tuple[list, int]:
+    query = {"status": "active"}
 
     if f.q:
-        escaped = f.q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        like = f"%{escaped}%"
-        stmt = stmt.where(or_(
-            Listing.title.ilike(like, escape="\\"),
-            Listing.brand.ilike(like, escape="\\"),
-            Listing.model.ilike(like, escape="\\"),
-        ))
+        # Case-insensitive search in multiple fields using $regex
+        query["$or"] = [
+            {"title": {"$regex": f.q, "$options": "i"}},
+            {"brand": {"$regex": f.q, "$options": "i"}},
+            {"model": {"$regex": f.q, "$options": "i"}},
+        ]
     if f.brand:
-        stmt = stmt.where(Listing.brand == f.brand)
+        query["brand"] = f.brand
     if f.city:
-        stmt = stmt.where(Listing.city == f.city)
+        query["city"] = f.city
     if f.fuel:
-        stmt = stmt.where(Listing.fuel == f.fuel)
+        query["fuel"] = f.fuel
     if f.gearbox:
-        stmt = stmt.where(Listing.gearbox == f.gearbox)
-    if f.price_min is not None:
-        stmt = stmt.where(Listing.price_mad >= f.price_min)
-    if f.price_max is not None:
-        stmt = stmt.where(Listing.price_mad <= f.price_max)
-    if f.year_min is not None:
-        stmt = stmt.where(Listing.year >= f.year_min)
-    if f.year_max is not None:
-        stmt = stmt.where(Listing.year <= f.year_max)
-    if f.km_max is not None:
-        stmt = stmt.where(Listing.mileage_km <= f.km_max)
+        query["gearbox"] = f.gearbox
 
-    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-    items = db.scalars(
-        stmt.options(selectinload(Listing.photos))
-        .order_by(*ORDERINGS[f.sort])
-        .offset((f.page - 1) * per_page)
+    # Range queries
+    if f.price_min is not None or f.price_max is not None:
+        query["price_mad"] = {}
+        if f.price_min is not None: query["price_mad"]["$gte"] = f.price_min
+        if f.price_max is not None: query["price_mad"]["$lte"] = f.price_max
+
+    if f.year_min is not None or f.year_max is not None:
+        query["year"] = {}
+        if f.year_min is not None: query["year"]["$gte"] = f.year_min
+        if f.year_max is not None: query["year"]["$lte"] = f.year_max
+
+    if f.km_max is not None:
+        query["mileage_km"] = {"$lte": f.km_max}
+
+    total = await db.listings.count_documents(query)
+
+    cursor = db.listings.find(query)\
+        .sort(ORDERINGS[f.sort])\
+        .skip((f.page - 1) * per_page)\
         .limit(per_page)
-    ).all()
-    return list(items), total
+
+    items = await cursor.to_list(length=per_page)
+    return items, total

@@ -9,9 +9,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from .config import BASE_DIR, HTTPS_ONLY, SECRET_KEY, SESSION_MAX_AGE, UPLOAD_DIR
-from .database import SessionLocal, create_schema
+from bson import ObjectId
+from .database import connect_to_mongo, close_mongo_connection
 from .deps import LoginRequired
-from .models import User
+
 from .routers import account, api, auth, listings
 from .templating import flash, render
 
@@ -20,9 +21,9 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Suffisant pour la Phase 1 ; passer à Alembic dès que le schéma évolue en production
-    create_schema()
+    await connect_to_mongo()
     yield
+    await close_mongo_connection()
 
 
 app = FastAPI(title="Taman Pro", lifespan=lifespan)
@@ -38,9 +39,13 @@ app.mount("/static", StaticFiles(directory=BASE_DIR / "app" / "static"), name="s
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 
 app.include_router(auth.router)
-app.include_router(listings.router)
+app.include_router(listings.router, prefix="/annonces")
 app.include_router(account.router)
 app.include_router(api.router)
+
+@app.get("/")
+async def root_redirect():
+    return RedirectResponse(url="/annonces/")
 
 
 @app.exception_handler(LoginRequired)
@@ -55,9 +60,13 @@ async def html_error_handler(request: Request, exc: StarletteHTTPException):
         return await http_exception_handler(request, exc)
     if not hasattr(request.state, "user"):
         # Erreur levée avant les dépendances (ex. URL inconnue) : on charge l'utilisateur pour l'en-tête
-        with SessionLocal() as db:
-            user_id = request.session.get("user_id")
-            request.state.user = db.get(User, user_id) if user_id is not None else None
+        from .database import get_db
+        db = get_db()
+        user_id = request.session.get("user_id")
+        if user_id is not None and db is not None and isinstance(user_id, str) and ObjectId.is_valid(user_id):
+            request.state.user = await db["users"].find_one({"_id": ObjectId(user_id)})
+        else:
+            request.state.user = None
     messages = {404: "Page introuvable.", 403: "Accès refusé."}
     detail = exc.detail if isinstance(exc.detail, str) and exc.detail not in ("Not Found", "Forbidden") else messages.get(exc.status_code, "Une erreur est survenue.")
     return render(request, "error.html", status_code=exc.status_code, code=exc.status_code, detail=detail)

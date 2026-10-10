@@ -6,3 +6,4 @@ taman.db
 uploads/
 .secret_key
 .env
+atlas-credentials.env

@@ -4,7 +4,22 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{(BASE_DIR / 'taman.db').as_posix()}")
+def _load_mongodb_url() -> str:
+    url = os.getenv("MONGODB_URL")
+    if url:
+        return url
+    # Load from atlas-credentials.env
+    creds_file = BASE_DIR / "atlas-credentials.env"
+    if creds_file.exists():
+        for line in creds_file.read_text().splitlines():
+            line = line.strip()
+            if line.startswith("MONGODB_URI="):
+                uri = line.split("=", 1)[1].strip('"').strip("'")
+                return uri + "/taman_pro?retryWrites=true&w=majority"
+    return "mongodb://localhost:27017/taman_pro"
+
+MONGODB_URL = _load_mongodb_url()
+DATABASE_URL = MONGODB_URL  # Kept for backwards compatibility if needed
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", BASE_DIR / "uploads"))
 
 MAX_PHOTOS = 10

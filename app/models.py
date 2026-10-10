@@ -1,82 +1,73 @@
 from datetime import datetime, timezone
-
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-
-from .database import Base
-
+from typing import List, Optional
+from pydantic import BaseModel, Field, EmailStr
+from bson import ObjectId
 
 def utcnow() -> datetime:
-    # Stocké en UTC "naïf" (SQLite ne conserve pas le fuseau)
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(timezone.utc)
 
+# Helper to handle MongoDB's _id (ObjectId) in Pydantic
+class PyObjectId(ObjectId):
+    @classmethod
+    def __get_validators__(cls):
+        yield cls.validate
 
-class User(Base):
-    __tablename__ = "users"
+    @classmethod
+    def validate(cls, v):
+        if not ObjectId.is_valid(v):
+            raise ValueError("Invalid ObjectId")
+        return ObjectId(v)
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    full_name: Mapped[str] = mapped_column(String(120))
-    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
-    phone: Mapped[str] = mapped_column(String(20))
-    city: Mapped[str] = mapped_column(String(60))
-    password_hash: Mapped[str] = mapped_column(String(100))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    @classmethod
+    def __get_pydantic_json_schema__(cls, core_schema, handler):
+        return {"type": "string"}
 
-    listings: Mapped[list["Listing"]] = relationship(
-        back_populates="owner", cascade="all, delete-orphan"
-    )
+class UserBase(BaseModel):
+    full_name: str = Field(..., max_length=120)
+    email: EmailStr = Field(..., max_length=255)
+    phone: str = Field(..., max_length=20)
+    city: str = Field(..., max_length=60)
+    password_hash: str = Field(..., max_length=100)
+    created_at: datetime = Field(default_factory=utcnow)
 
+class User(UserBase):
+    id: PyObjectId = Field(default_factory=PyObjectId, alias="_id")
 
-class Listing(Base):
-    __tablename__ = "listings"
+    class Config:
+        populate_by_name = True
+        arbitrary_types_allowed = True
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+class ListingPhoto(BaseModel):
+    filename: str = Field(..., max_length=64)
+    position: int = 0
 
-    title: Mapped[str] = mapped_column(String(120))
-    brand: Mapped[str] = mapped_column(String(40), index=True)
-    model: Mapped[str] = mapped_column(String(60))
-    year: Mapped[int] = mapped_column(Integer, index=True)
-    mileage_km: Mapped[int] = mapped_column(Integer)
-    fuel: Mapped[str] = mapped_column(String(20))
-    gearbox: Mapped[str] = mapped_column(String(20))
-    fiscal_power: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    horsepower: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    body_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    color: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    condition: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    first_hand: Mapped[bool] = mapped_column(Boolean, default=False)
-    price_mad: Mapped[int] = mapped_column(Integer, index=True)
-    city: Mapped[str] = mapped_column(String(60), index=True)
-    description: Mapped[str] = mapped_column(Text)
+class ListingBase(BaseModel):
+    title: str = Field(..., max_length=120)
+    brand: str = Field(..., max_length=40)
+    model: str = Field(..., max_length=60)
+    year: int
+    mileage_km: int
+    fuel: str = Field(..., max_length=20)
+    gearbox: str = Field(..., max_length=20)
+    fiscal_power: Optional[int] = None
+    horsepower: Optional[int] = None
+    body_type: Optional[str] = Field(None, max_length=20)
+    color: Optional[str] = Field(None, max_length=20)
+    condition: Optional[str] = Field(None, max_length=20)
+    first_hand: bool = False
+    price_mad: int
+    city: str = Field(..., max_length=60)
+    description: str
+    status: str = "active" # active | sold
+    views: int = 0
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+    owner_id: PyObjectId # Reference to User._id
 
-    status: Mapped[str] = mapped_column(String(10), default="active", index=True)  # active | sold
-    views: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+class Listing(ListingBase):
+    id: PyObjectId = Field(default_factory=PyObjectId, alias="_id")
+    photos: List[ListingPhoto] = []
 
-    owner: Mapped[User] = relationship(back_populates="listings")
-    photos: Mapped[list["ListingPhoto"]] = relationship(
-        back_populates="listing",
-        cascade="all, delete-orphan",
-        order_by="ListingPhoto.position",
-    )
-
-    @property
-    def cover(self) -> "ListingPhoto | None":
-        return self.photos[0] if self.photos else None
-
-
-class ListingPhoto(Base):
-    __tablename__ = "listing_photos"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    listing_id: Mapped[int] = mapped_column(ForeignKey("listings.id", ondelete="CASCADE"), index=True)
-    filename: Mapped[str] = mapped_column(String(64))
-    position: Mapped[int] = mapped_column(Integer, default=0)
-
-    listing: Mapped[Listing] = relationship(back_populates="photos")
-
-    @property
-    def url(self) -> str:
-        return f"/uploads/{self.filename}"
+    class Config:
+        populate_by_name = True
+        arbitrary_types_allowed = True

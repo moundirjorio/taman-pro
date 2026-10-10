@@ -5,20 +5,18 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
-from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from bson import ObjectId
 
 from ..constants import BODY_TYPES, COLORS, CONDITIONS, FUELS, GEARBOXES, MIN_YEAR
 from ..database import get_db
-from ..models import Listing
-from ..pricing.estimator import EstimatorUnavailable, estimate
 from ..search import parse_filters, search_listings
+
 
 router = APIRouter(prefix="/api", tags=["api"])
 
 
 class ListingOut(BaseModel):
-    id: int
+    id: str
     title: str
     brand: str
     model: str
@@ -52,33 +50,52 @@ class ListingPage(BaseModel):
     items: list[ListingOut]
 
 
-def _to_out(listing: Listing, model=ListingOut, **extra):
+def _to_out(listing: dict, model=ListingOut, **extra):
     return model(
-        **{f: getattr(listing, f) for f in ListingOut.model_fields if f not in ("photos", "url")},
-        photos=[p.url for p in listing.photos],
-        url=f"/annonces/{listing.id}",
+        id=str(listing["_id"]),
+        title=listing.get("title", ""),
+        brand=listing.get("brand", ""),
+        model=listing.get("model", ""),
+        year=listing.get("year", 0),
+        mileage_km=listing.get("mileage_km", 0),
+        fuel=listing.get("fuel", ""),
+        gearbox=listing.get("gearbox", ""),
+        fiscal_power=listing.get("fiscal_power"),
+        horsepower=listing.get("horsepower"),
+        body_type=listing.get("body_type"),
+        color=listing.get("color"),
+        condition=listing.get("condition"),
+        first_hand=listing.get("first_hand", False),
+        price_mad=listing.get("price_mad", 0),
+        city=listing.get("city", ""),
+        status=listing.get("status", "active"),
+        created_at=listing.get("created_at", datetime.utcnow()),
+        photos=[p["filename"] for p in listing.get("photos", [])],
+        url=f"/annonces/{listing['_id']}",
         **extra,
     )
 
 
 @router.get("/listings", response_model=ListingPage)
-def list_listings(request: Request, db: Session = Depends(get_db)):
+async def list_listings(request: Request, db=Depends(get_db)):
     """Mêmes filtres que la page d'accueil : q, brand, city, fuel, gearbox, price_min, price_max, year_min, year_max, km_max, sort, page."""
     filters = parse_filters(request.query_params)
-    items, total = search_listings(db, filters)
+    items, total = await search_listings(db, filters)
     return ListingPage(total=total, page=filters.page, items=[_to_out(l) for l in items])
 
 
 @router.get("/listings/{listing_id}", response_model=ListingDetailOut)
-def get_listing(listing_id: int, db: Session = Depends(get_db)):
-    listing = db.scalar(
-        select(Listing).where(Listing.id == listing_id)
-        .options(selectinload(Listing.photos), selectinload(Listing.owner))
-    )
+async def get_listing(listing_id: str, db=Depends(get_db)):
+    listing = await db["listings"].find_one({"_id": ObjectId(listing_id)})
     if listing is None:
         raise HTTPException(status_code=404, detail="Annonce introuvable.")
-    return _to_out(listing, ListingDetailOut, description=listing.description,
-                   seller_name=listing.owner.full_name, views=listing.views)
+
+    # Fetch the owner for seller_name
+    owner = await db["users"].find_one({"_id": listing.get("owner_id")})
+    seller_name = owner["full_name"] if owner else "Inconnu"
+
+    return _to_out(listing, ListingDetailOut, description=listing.get("description", ""),
+                   seller_name=seller_name, views=listing.get("views", 0))
 
 
 class EstimateIn(BaseModel):
@@ -109,6 +126,7 @@ class EstimateOut(BaseModel):
 @router.post("/estimate", response_model=EstimateOut)
 async def estimate_price(car: EstimateIn):
     """Estimation du prix du marché (MAD) à partir des caractéristiques du véhicule."""
+    from ..pricing.estimator import EstimatorUnavailable, estimate
     try:
         result = await run_in_threadpool(estimate, car.model_dump())
     except EstimatorUnavailable as exc:
