@@ -1,3 +1,4 @@
+import re
 from dataclasses import asdict, dataclass
 from urllib.parse import urlencode
 
@@ -69,10 +70,11 @@ async def search_listings(db, f: Filters, per_page: int = LISTINGS_PER_PAGE) -> 
 
     if f.q:
         # Case-insensitive search in multiple fields using $regex
+        pattern = re.escape(f.q)
         query["$or"] = [
-            {"title": {"$regex": f.q, "$options": "i"}},
-            {"brand": {"$regex": f.q, "$options": "i"}},
-            {"model": {"$regex": f.q, "$options": "i"}},
+            {"title": {"$regex": pattern, "$options": "i"}},
+            {"brand": {"$regex": pattern, "$options": "i"}},
+            {"model": {"$regex": pattern, "$options": "i"}},
         ]
     if f.brand:
         query["brand"] = f.brand

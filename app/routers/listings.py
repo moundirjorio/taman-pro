@@ -4,7 +4,7 @@ from bson import ObjectId
 
 from ..config import LISTINGS_PER_PAGE, MAX_PHOTOS
 from ..database import get_db
-from ..deps import get_current_user, require_user
+from ..deps import get_current_user, get_owned_listing, object_id, require_user
 from ..forms import form_values, validate_listing
 from ..models import User
 from ..photos import delete_photo_file, save_photo, uploaded_photos
@@ -17,13 +17,21 @@ router = APIRouter()
 class PhotoWrapper:
     def __init__(self, data):
         self.__dict__.update(data)
+        self.id = data.get("position")  # valeur des cases « Supprimer » du formulaire de modification
         self.url = f"/uploads/{data.get('filename', '')}"
 
-class ListingWrapper:
+class OwnerWrapper:
     def __init__(self, data):
+        self.__dict__.update(data)
+        # Comptes créés avant l'ajout de created_at : date tirée de l'ObjectId
+        self.created_at = data.get("created_at") or data["_id"].generation_time
+
+class ListingWrapper:
+    def __init__(self, data, owner: dict | None = None):
         self.__dict__.update(data)
         self.id = str(data.get("_id"))
         self.photos = [PhotoWrapper(p) for p in data.get("photos", [])]
+        self.owner = OwnerWrapper(owner) if owner else None
 
     @property
     def cover(self):
@@ -52,22 +60,22 @@ def _listing_values(listing: dict) -> dict[str, str]:
 
 def _form_page(request: Request, listing: dict | None, values: dict, errors: dict, status_code: int = 200):
     return render(request, "listings/form.html", status_code=status_code,
-                  listing=listing, values=values, errors=errors)
+                  listing=ListingWrapper(listing) if listing else None, values=values, errors=errors)
 
-async def _store_photos(listing_id: ObjectId, uploads) -> list[str]:
+async def _store_photos(listing_id: ObjectId, uploads, start: int = 0) -> list[str]:
+    # Tous les fichiers sont validés avant d'écrire en base : une photo refusée n'en laisse aucune à moitié enregistrée.
+    # Les positions suivent les photos existantes pour ne pas entrer en collision avec elles.
     saved: list[str] = []
     try:
-        for i, upload in enumerate(uploads):
-            filename = await save_photo(upload)
-            saved.append(filename)
-            await get_db().listings.update_one(
-                {"_id": listing_id},
-                {"$push": {"photos": {"filename": filename, "position": i}}}
-            )
+        for upload in uploads:
+            saved.append(await save_photo(upload))
     except ValueError:
         for filename in saved:
-            delete_photo_file(filename)
+            await delete_photo_file(filename)
         raise
+    if saved:
+        photos = [{"filename": f, "position": start + i} for i, f in enumerate(saved)]
+        await get_db().listings.update_one({"_id": listing_id}, {"$push": {"photos": {"$each": photos}}})
     return saved
 
 @router.get("/")
@@ -119,7 +127,7 @@ async def create_listing(request: Request, db = Depends(get_db), user: User = De
 @router.get("/{listing_id}")
 async def listing_detail(listing_id: str, request: Request, db = Depends(get_db),
                          user: User | None = Depends(get_current_user)):
-    listing = await db.listings.find_one({"_id": ObjectId(listing_id)})
+    listing = await db.listings.find_one({"_id": object_id(listing_id)})
     if listing is None:
         raise HTTPException(status_code=404, detail="Cette annonce n'existe pas ou a été supprimée.")
 
@@ -136,7 +144,8 @@ async def listing_detail(listing_id: str, request: Request, db = Depends(get_db)
     }).sort("created_at", -1).limit(4)
     similar_raw = await similar_cursor.to_list(length=4)
 
-    listing_obj = ListingWrapper(listing)
+    owner = await db.users.find_one({"_id": listing["owner_id"]})
+    listing_obj = ListingWrapper(listing, owner)
     similar = [ListingWrapper(s) for s in similar_raw]
 
     return render(request, "listings/detail.html", listing=listing_obj, is_owner=is_owner, similar=similar)
@@ -144,17 +153,13 @@ async def listing_detail(listing_id: str, request: Request, db = Depends(get_db)
 @router.get("/{listing_id}/modifier")
 async def edit_listing_page(listing_id: str, request: Request, db = Depends(get_db),
                            user: User = Depends(require_user)):
-    listing = await db.listings.find_one({"_id": ObjectId(listing_id), "owner_id": ObjectId(user["_id"])})
-    if not listing:
-        raise HTTPException(status_code=404, detail="Annonce non trouvée.")
+    listing = await get_owned_listing(db, listing_id, user)
     return _form_page(request, listing, _listing_values(listing), {})
 
 @router.post("/{listing_id}/modifier")
 async def update_listing(listing_id: str, request: Request, db = Depends(get_db),
                          user: User = Depends(require_user)):
-    listing = await db.listings.find_one({"_id": ObjectId(listing_id), "owner_id": ObjectId(user["_id"])})
-    if not listing:
-        raise HTTPException(status_code=404, detail="Annonce non trouvée.")
+    listing = await get_owned_listing(db, listing_id, user)
 
     form = await request.form()
     check_csrf(request, form.get("csrf_token"))
@@ -172,7 +177,7 @@ async def update_listing(listing_id: str, request: Request, db = Depends(get_db)
         return _form_page(request, listing, form_values(form), errors, 422)
 
     try:
-        await _store_photos(ObjectId(listing_id), uploads)
+        await _store_photos(ObjectId(listing_id), uploads, start=len(current_photos))
     except ValueError as exc:
         return _form_page(request, listing, form_values(form), {"photos": str(exc)}, 422)
 
@@ -189,7 +194,7 @@ async def update_listing(listing_id: str, request: Request, db = Depends(get_db)
 
     for p in current_photos:
         if p.get("position") in to_delete_ids:
-            delete_photo_file(p["filename"])
+            await delete_photo_file(p["filename"])
 
     flash(request, "Annonce mise à jour.")
     return RedirectResponse(f"/annonces/{str(listing_id)}", status_code=303)
@@ -197,9 +202,7 @@ async def update_listing(listing_id: str, request: Request, db = Depends(get_db)
 @router.post("/{listing_id}/statut")
 async def change_status(listing_id: str, request: Request, db = Depends(get_db),
                         user: User = Depends(require_user)):
-    listing = await db.listings.find_one({"_id": ObjectId(listing_id), "owner_id": ObjectId(user["_id"])})
-    if not listing:
-        raise HTTPException(status_code=404, detail="Annonce non trouvée.")
+    listing = await get_owned_listing(db, listing_id, user)
 
     form = await request.form()
     check_csrf(request, form.get("csrf_token"))
@@ -209,15 +212,13 @@ async def change_status(listing_id: str, request: Request, db = Depends(get_db),
 
     await db.listings.update_one({"_id": ObjectId(listing_id)}, {"$set": {"status": status}})
     flash(request, "Annonce marquée comme vendue." if status == "sold" else "Annonce remise en ligne.")
-    back = "/account/mes-annonces" if form.get("back") == "list" else f"/annonces/{listing_id}"
+    back = "/mes-annonces" if form.get("back") == "list" else f"/annonces/{listing_id}"
     return RedirectResponse(back, status_code=303)
 
 @router.post("/{listing_id}/supprimer")
 async def delete_listing(listing_id: str, request: Request, db = Depends(get_db),
                          user: User = Depends(require_user)):
-    listing = await db.listings.find_one({"_id": ObjectId(listing_id), "owner_id": ObjectId(user["_id"])})
-    if not listing:
-        raise HTTPException(status_code=404, detail="Annonce non trouvée.")
+    listing = await get_owned_listing(db, listing_id, user)
 
     form = await request.form()
     check_csrf(request, form.get("csrf_token"))
@@ -226,10 +227,10 @@ async def delete_listing(listing_id: str, request: Request, db = Depends(get_db)
     await db.listings.delete_one({"_id": ObjectId(listing_id)})
 
     for filename in filenames:
-        delete_photo_file(filename)
+        await delete_photo_file(filename)
 
     flash(request, "Annonce supprimée.")
-    return RedirectResponse("/account/mes-annonces", status_code=303)
+    return RedirectResponse("/mes-annonces", status_code=303)
 
 def utcnow():
     from datetime import datetime, timezone

@@ -9,7 +9,7 @@
   {% if errors %}<div class="flash flash-error">Corrigez les champs en rouge{% if not listing or errors.get('photos') %} et sélectionnez à nouveau vos photos{% endif %}.</div>{% endif %}
 
   <form method="post" enctype="multipart/form-data" class="form" data-listing-form
-        action="{{ '/annonces/%d/modifier' % listing.id if listing else '/annonces/nouvelle' }}">
+        action="{{ '/annonces/' ~ listing.id ~ '/modifier' if listing else '/annonces/nouvelle' }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
     <fieldset class="panel">
@@ -97,7 +97,7 @@
     </fieldset>
 
     <div class="form-actions">
-      <a href="{{ '/annonces/%d' % listing.id if listing else '/' }}" class="btn btn-ghost">Annuler</a>
+      <a href="{{ '/annonces/' ~ listing.id if listing else '/' }}" class="btn btn-ghost">Annuler</a>
       <button type="submit" class="btn btn-gold">{{ "Enregistrer" if listing else "Publier l'annonce" }}</button>
     </div>
   </form>

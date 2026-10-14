@@ -1,8 +1,19 @@
 import os
 import secrets
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+def _with_database(uri: str, name: str) -> str:
+    """Ajoute le nom de base à l'URI Atlas, qu'elle se termine par « / », « /?appName=… » ou rien."""
+    parts = urlsplit(uri)
+    params = dict(parse_qsl(parts.query))
+    params.setdefault("retryWrites", "true")
+    params.setdefault("w", "majority")
+    path = parts.path if parts.path.strip("/") else "/" + name
+    return urlunsplit((parts.scheme, parts.netloc, path, urlencode(params), ""))
+
 
 def _load_mongodb_url() -> str:
     url = os.getenv("MONGODB_URL")
@@ -15,7 +26,7 @@ def _load_mongodb_url() -> str:
             line = line.strip()
             if line.startswith("MONGODB_URI="):
                 uri = line.split("=", 1)[1].strip('"').strip("'")
-                return uri + "/taman_pro?retryWrites=true&w=majority"
+                return _with_database(uri, "taman_pro")
     return "mongodb://localhost:27017/taman_pro"
 
 MONGODB_URL = _load_mongodb_url()

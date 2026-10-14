@@ -1,12 +1,10 @@
 import os
 import re
-import tempfile
 import uuid
 
-# Base et dossier d'upload isolés, configurés avant l'import de l'application
-_tmp = tempfile.mkdtemp(prefix="taman-tests-")
-os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.db".replace("\\", "/")
-os.environ["UPLOAD_DIR"] = os.path.join(_tmp, "uploads")
+# Base isolée, configurée avant l'import de l'application.
+# Jamais la base Atlas : MongoDB local, base jetable (surcharger avec TEST_MONGODB_URL)
+os.environ["MONGODB_URL"] = os.getenv("TEST_MONGODB_URL", f"mongodb://localhost:27017/taman_test_{uuid.uuid4().hex[:8]}")
 os.environ["SECRET_KEY"] = "test-secret"
 
 import pytest  # noqa: E402
@@ -39,12 +37,20 @@ def register(client: TestClient, email: str | None = None) -> str:
     return email
 
 
-def create_listing(client: TestClient, photos: int = 1, **overrides) -> int:
+def create_listing(client: TestClient, photos: int = 1, **overrides) -> str:
     files = [("photos", (f"p{i}.png", PNG, "image/png")) for i in range(photos)]
     r = client.post("/annonces/nouvelle", data={"csrf_token": csrf(client), **LISTING, **overrides},
                     files=files or None, follow_redirects=False)
     assert r.status_code == 303, r.text
-    return int(r.headers["location"].rsplit("/", 1)[1])
+    return r.headers["location"].rsplit("/", 1)[1]
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _drop_test_database():
+    yield
+    from pymongo import MongoClient
+    with MongoClient(os.environ["MONGODB_URL"]) as mongo:
+        mongo.drop_database(mongo.get_database().name)
 
 
 @pytest.fixture
@@ -54,6 +60,8 @@ def client():
 
 
 @pytest.fixture
-def other_client():
-    with TestClient(app) as c:
-        yield c
+def other_client(client):
+    # Cookies séparés mais même boucle d'événements que `client` : la connexion Motor y est attachée
+    c = TestClient(app)
+    c.portal = client.portal
+    yield c

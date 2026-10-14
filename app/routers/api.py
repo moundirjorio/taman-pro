@@ -5,10 +5,10 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
-from bson import ObjectId
 
 from ..constants import BODY_TYPES, COLORS, CONDITIONS, FUELS, GEARBOXES, MIN_YEAR
 from ..database import get_db
+from ..deps import object_id
 from ..search import parse_filters, search_listings
 
 
@@ -69,7 +69,7 @@ def _to_out(listing: dict, model=ListingOut, **extra):
         price_mad=listing.get("price_mad", 0),
         city=listing.get("city", ""),
         status=listing.get("status", "active"),
-        created_at=listing.get("created_at", datetime.utcnow()),
+        created_at=listing.get("created_at") or listing["_id"].generation_time,
         photos=[p["filename"] for p in listing.get("photos", [])],
         url=f"/annonces/{listing['_id']}",
         **extra,
@@ -86,7 +86,7 @@ async def list_listings(request: Request, db=Depends(get_db)):
 
 @router.get("/listings/{listing_id}", response_model=ListingDetailOut)
 async def get_listing(listing_id: str, db=Depends(get_db)):
-    listing = await db["listings"].find_one({"_id": ObjectId(listing_id)})
+    listing = await db["listings"].find_one({"_id": object_id(listing_id)})
     if listing is None:
         raise HTTPException(status_code=404, detail="Annonce introuvable.")
 

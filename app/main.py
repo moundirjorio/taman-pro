@@ -3,20 +3,19 @@ from urllib.parse import quote
 
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from .config import BASE_DIR, HTTPS_ONLY, SECRET_KEY, SESSION_MAX_AGE, UPLOAD_DIR
+from .config import BASE_DIR, HTTPS_ONLY, SECRET_KEY, SESSION_MAX_AGE
 from bson import ObjectId
 from .database import connect_to_mongo, close_mongo_connection
 from .deps import LoginRequired
+from .photos import load_photo
 
 from .routers import account, api, auth, listings
 from .templating import flash, render
-
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
 @asynccontextmanager
@@ -36,16 +35,27 @@ app.add_middleware(
     https_only=HTTPS_ONLY,
 )
 app.mount("/static", StaticFiles(directory=BASE_DIR / "app" / "static"), name="static")
-app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 
 app.include_router(auth.router)
 app.include_router(listings.router, prefix="/annonces")
 app.include_router(account.router)
 app.include_router(api.router)
 
+@app.get("/uploads/{filename}")
+async def photo(filename: str):
+    found = await load_photo(filename)
+    if found is None:
+        return Response(status_code=404)
+    data, content_type = found
+    # Noms aléatoires jamais réutilisés : le navigateur peut garder la photo en cache
+    return Response(data, media_type=content_type, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
 @app.get("/")
-async def root_redirect():
-    return RedirectResponse(url="/annonces/")
+async def root_redirect(request: Request):
+    # Le formulaire de recherche, le tri, les marques et la pagination pointent vers « /?… »
+    query = request.url.query
+    return RedirectResponse(url="/annonces/" + (f"?{query}" if query else ""))
 
 
 @app.exception_handler(LoginRequired)

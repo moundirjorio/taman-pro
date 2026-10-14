@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 from bson import ObjectId
@@ -41,6 +43,7 @@ async def register(request: Request, db = Depends(get_db), _: User | None = Depe
         "phone": data["phone"],
         "city": data["city"],
         "password_hash": hash_password(data["password"]),
+        "created_at": datetime.now(timezone.utc),
     }
     result = await db.users.insert_one(user_dict)
     user_dict["_id"] = result.inserted_id

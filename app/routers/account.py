@@ -8,6 +8,7 @@ from ..forms import form_values, validate_password, validate_profile
 from ..models import User
 from ..security import check_csrf, hash_password, verify_password
 from ..templating import flash, render
+from .listings import ListingWrapper
 
 router = APIRouter()
 
@@ -15,12 +16,12 @@ router = APIRouter()
 async def my_listings(request: Request, db = Depends(get_db), user: User = Depends(require_user)):
     # MongoDB query: find listings where owner_id matches current user
     listings_cursor = db.listings.find({"owner_id": ObjectId(user["_id"])}).sort("created_at", -1)
-    listings = await listings_cursor.to_list(length=100)
+    listings = [ListingWrapper(l) for l in await listings_cursor.to_list(length=100)]
 
     stats = {
-        "active": sum(1 for l in listings if l.get("status") == "active"),
-        "sold": sum(1 for l in listings if l.get("status") == "sold"),
-        "views": sum(l.get("views", 0) for l in listings),
+        "active": sum(1 for l in listings if l.status == "active"),
+        "sold": sum(1 for l in listings if l.status == "sold"),
+        "views": sum(getattr(l, "views", 0) for l in listings),
     }
     return render(request, "account/my_listings.html", listings=listings, stats=stats)
 

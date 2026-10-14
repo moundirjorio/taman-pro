@@ -31,8 +31,15 @@ async def require_user(request: Request, user: dict | None = Depends(get_current
     return user
 
 
+def object_id(value: str) -> ObjectId:
+    """Convertit l'identifiant de l'URL ; un identifiant mal formé donne une 404 (et non une erreur 500)."""
+    if not ObjectId.is_valid(value):
+        raise HTTPException(status_code=404, detail="Cette annonce n'existe pas ou a été supprimée.")
+    return ObjectId(value)
+
+
 async def get_owned_listing(db, listing_id: str, user: dict) -> dict:
-    listing = await db["listings"].find_one({"_id": ObjectId(listing_id)})
+    listing = await db["listings"].find_one({"_id": object_id(listing_id)})
     if listing is None:
         raise HTTPException(status_code=404, detail="Annonce introuvable.")
     if listing["owner_id"] != user["_id"]:

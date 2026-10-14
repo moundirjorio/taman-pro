@@ -109,8 +109,11 @@ def test_edit_status_delete(client):
     assert client.get(f"/api/listings/{listing_id}").json()["status"] == "sold"
     assert "Duster révisé" not in client.get("/?q=révisé").text  # les annonces vendues sortent de la recherche
 
+    photo_url = "/uploads/" + client.get(f"/api/listings/{listing_id}").json()["photos"][0]
+    assert client.get(photo_url).content == PNG
     client.post(f"/annonces/{listing_id}/supprimer", data={"csrf_token": csrf(client)})
     assert client.get(f"/annonces/{listing_id}").status_code == 404
+    assert client.get(photo_url).status_code == 404  # la photo est aussi supprimée de GridFS
 
 
 def test_account_update_and_password(client):
@@ -146,6 +149,69 @@ def test_new_listing_fields_are_saved(client):
 
     r = client.post("/annonces/nouvelle", data={"csrf_token": csrf(client), **LISTING, "body_type": "Fusée"})
     assert r.status_code == 422 and "Choisissez une carrosserie" in r.text
+
+
+def test_invalid_listing_id_is_404(client):
+    assert client.get("/annonces/pas-un-id").status_code == 404
+    assert client.get("/api/listings/pas-un-id").status_code == 404
+    register(client)
+    assert client.get("/annonces/pas-un-id/modifier").status_code == 404
+
+
+def test_search_with_special_characters(client):
+    assert client.get("/?q=(").status_code == 200
+    assert client.get("/api/listings", params={"q": "c++ [x"}).status_code == 200
+
+
+def test_visitor_sees_seller(client, other_client):
+    register(client)
+    listing_id = create_listing(client)
+    anonymous = client.__class__(client.app)
+    anonymous.portal = client.portal
+    page = anonymous.get(f"/annonces/{listing_id}")
+    assert page.status_code == 200 and "Test User" in page.text and "Se connecter pour contacter" in page.text
+
+    register(other_client)
+    page = other_client.get(f"/annonces/{listing_id}")
+    assert page.status_code == 200 and "data-reveal-phone=\"0612345678\"" in page.text
+
+
+def test_my_listings_links_and_back_redirect(client):
+    register(client)
+    listing_id = create_listing(client)
+    page = client.get("/mes-annonces").text
+    assert f'href="/annonces/{listing_id}"' in page and f'action="/annonces/{listing_id}/statut"' in page
+
+    r = client.post(f"/annonces/{listing_id}/statut", data={"csrf_token": csrf(client), "status": "sold", "back": "list"},
+                    follow_redirects=False)
+    assert r.headers["location"] == "/mes-annonces"
+    r = client.post(f"/annonces/{listing_id}/supprimer", data={"csrf_token": csrf(client)}, follow_redirects=False)
+    assert client.get(r.headers["location"]).status_code == 200
+
+
+def test_edit_add_photo_then_delete_keeps_right_ones(client):
+    register(client)
+    listing_id = create_listing(client, photos=2)
+    first, second = client.get(f"/api/listings/{listing_id}").json()["photos"]
+
+    r = client.post(f"/annonces/{listing_id}/modifier", data={"csrf_token": csrf(client), **LISTING},
+                    files=[("photos", ("p.png", PNG, "image/png"))], follow_redirects=False)
+    assert r.status_code == 303
+    photos = client.get(f"/api/listings/{listing_id}").json()["photos"]
+    assert photos[:2] == [first, second] and len(photos) == 3
+
+    client.post(f"/annonces/{listing_id}/modifier", data={"csrf_token": csrf(client), **LISTING, "delete_photos": "0"})
+    assert client.get(f"/api/listings/{listing_id}").json()["photos"] == photos[1:]
+
+
+def test_rejected_photo_on_edit_leaves_listing_untouched(client):
+    register(client)
+    listing_id = create_listing(client, photos=1)
+    before = client.get(f"/api/listings/{listing_id}").json()["photos"]
+    r = client.post(f"/annonces/{listing_id}/modifier", data={"csrf_token": csrf(client), **LISTING},
+                    files=[("photos", ("ok.png", PNG, "image/png")), ("photos", ("virus.png", b"MZ", "image/png"))])
+    assert r.status_code == 422
+    assert client.get(f"/api/listings/{listing_id}").json()["photos"] == before
 
 
 ESTIMATE = {"brand": "Dacia", "model": "Duster", "year": 2020, "mileage_km": 76000, "fuel": "Diesel",
