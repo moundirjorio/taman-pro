@@ -6,14 +6,21 @@
   <div class="container">
     <div class="hero-intro">
       <div class="hero-copy">
-        <p class="eyebrow"><span class="live-dot"></span> LE BON DÉPART, PARTOUT AU MAROC</p>
-        <h1>Une nouvelle voiture.<br><span class="gold">De nouveaux horizons.</span></h1>
-        <p class="hero-sub">Trouvez celle qui vous ressemble. Explorez les annonces,<br class="desktop-break"> comparez les prix et échangez directement avec les vendeurs.</p>
+        <p class="eyebrow"><span class="live-dot"></span> L'OCCASION DE PRENDRE UN NOUVEAU DÉPART</p>
+        <h1>Changez de voiture.<br><span class="gold">Pas de rêves.</span></h1>
+        <p class="hero-sub">La citadine du quotidien ou l'évasion du week-end.<br class="desktop-break"> Trouvez votre prochaine voiture, partout au Maroc.</p>
+        <div class="hero-links"><a href="#annonces" class="btn btn-primary">Explorer les annonces <span aria-hidden="true">↗</span></a><a href="/annonces/nouvelle" class="hero-sell">Vendre ma voiture <span aria-hidden="true">→</span></a></div>
+        <div class="hero-location"><span aria-hidden="true">◎</span> Du premier clic au prochain kilomètre.</div>
       </div>
-      <div class="hero-note"><span class="hero-note-symbol" aria-hidden="true">↗</span><p>Votre prochaine voiture,<br><strong>à portée de recherche.</strong></p><span class="hero-note-caption">ACHETER · VENDRE · AVANCER</span></div>
+      <figure class="hero-visual">
+        <img src="/static/img/hero-road.jpg" alt="Voiture sportive grise sur une route bordée d'arbres" width="1600" height="1067" fetchpriority="high">
+        <span class="visual-tag">LE PLAISIR DE LA ROUTE</span>
+        <figcaption><span>Votre prochaine histoire.<br><strong>À vous de la conduire.</strong></span><a href="#annonces" aria-label="Découvrir les annonces" class="visual-arrow">↗</a></figcaption>
+      </figure>
     </div>
 
     <form method="get" action="/" class="search">
+      <div class="search-heading"><span class="search-heading-icon" aria-hidden="true">⌕</span><h2>Trouvez votre prochain départ</h2><span class="search-heading-note">Votre voiture. Votre budget. Votre ville.</span></div>
       <div class="search-main">
         <label class="search-field"><span>Quelle voiture cherchez-vous ?</span><input type="search" name="q" value="{{ filters.q }}" placeholder="Marque, modèle… ex : Dacia Duster" aria-label="Recherche"></label>
         <label class="search-field"><span>Où cherchez-vous ?</span><select name="city" aria-label="Ville">
@@ -57,7 +64,7 @@
       </details>
       <input type="hidden" name="sort" value="{{ filters.sort }}">
     </form>
-    <div class="hero-bottom"><span>À chaque envie, sa prochaine voiture.</span><span>Des annonces partout au Maroc <span aria-hidden="true">↗</span></span></div>
+    <div class="hero-bottom"><span><b>01</b> Explorez les annonces</span><span><b>02</b> Comparez les prix</span><span><b>03</b> Échangez avec le vendeur</span></div>
   </div>
 </section>
 

@@ -5,24 +5,32 @@
   // Theme sombre / clair
   var root = document.documentElement;
   var toggle = document.querySelector(".theme-toggle");
+  var preference = null;
+  try { preference = localStorage.getItem("taman-theme"); } catch (_) {}
+  if (preference !== "light" && preference !== "dark") preference = null;
+  var media = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
   var applyTheme = function (theme) {
     root.setAttribute("data-theme", theme);
-    localStorage.setItem("taman-theme", theme);
     if (!toggle) return;
     var isDark = theme === "dark";
     toggle.setAttribute("aria-pressed", String(isDark));
-    toggle.querySelector(".theme-icon").textContent = isDark ? "☀️" : "🌙";
+    toggle.setAttribute("aria-label", isDark ? "Activer le mode clair" : "Activer le mode sombre");
+    toggle.querySelector(".theme-icon").textContent = isDark ? "☀" : "☾";
     toggle.querySelector(".theme-label").textContent = isDark ? "Mode clair" : "Mode sombre";
   };
 
-  var savedTheme = localStorage.getItem("taman-theme");
-  var systemPrefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-  var initialTheme = savedTheme || (systemPrefersDark ? "dark" : "light");
-  applyTheme(initialTheme);
+  applyTheme(preference || (media && media.matches ? "dark" : "light"));
+  if (media && media.addEventListener) {
+    media.addEventListener("change", function (event) {
+      if (!preference) applyTheme(event.matches ? "dark" : "light");
+    });
+  }
 
   if (toggle) {
     toggle.addEventListener("click", function () {
       var nextTheme = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      preference = nextTheme;
+      try { localStorage.setItem("taman-theme", nextTheme); } catch (_) {}
       applyTheme(nextTheme);
     });
   }

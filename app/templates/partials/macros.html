@@ -41,7 +41,7 @@
     <p class="card-brand">{{ l.brand }} <span>{{ l.year }}</span></p>
     <h3 class="card-title">{{ l.title }}</h3>
     <div class="card-price">{{ l.price_mad | mad }}</div>
-    <p class="card-specs">{{ l.year }} · {{ l.mileage_km | num }} km · {{ l.fuel }} · {{ l.gearbox }}</p>
+    <p class="card-specs"><span>{{ l.year }}</span><span>{{ l.mileage_km | num }} km</span><span>{{ l.fuel }}</span><span>{{ l.gearbox }}</span></p>
     <p class="card-meta"><span>{{ l.city }} · {{ l.created_at | timeago }}</span><span class="card-arrow" aria-hidden="true">↗</span></p>
   </div>
 </a>

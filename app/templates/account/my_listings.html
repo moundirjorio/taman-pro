@@ -19,7 +19,7 @@
     {% for l in listings %}
     <li class="my-item panel">
       <a href="/annonces/{{ l.id }}" class="my-thumb">
-        <img src="{{ l.cover.url if l.cover else '/static/img/no-photo.svg' }}" alt="">
+        <img src="{{ l.cover.url if l.cover else '/static/img/no-photo.svg' }}" alt="" {% if not l.cover %}class="placeholder"{% endif %}>
       </a>
       <div class="my-info">
         <a href="/annonces/{{ l.id }}" class="my-title">{{ l.title }}</a>
