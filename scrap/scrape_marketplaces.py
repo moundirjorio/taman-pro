@@ -23,10 +23,15 @@ import sys
 import threading
 from pathlib import Path
 
-from scrapers import SITES, moteur
-from scrapers.common import CsvSink, crawl
-
 HERE = Path(__file__).resolve().parent
+
+try:
+    from scrapers import SITES, moteur
+    from scrapers.common import CsvSink, crawl
+except ModuleNotFoundError as exc:
+    # Lancé avec un Python qui n'a pas les dépendances (souvent : le .venv n'est pas activé)
+    sys.exit(f"Module manquant : {exc.name}. Installez les dépendances avec :\n"
+             f'  & "{sys.executable}" -m pip install -r "{HERE / "requirements.txt"}"')
 
 
 def main() -> int:
@@ -44,13 +49,14 @@ def main() -> int:
     if args.delay < 1:
         parser.error("--delay must be at least 1 second")
 
-    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
-                        format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
-    for noisy in ("urllib3", "charset_normalizer"):
-        logging.getLogger(noisy).setLevel(logging.WARNING)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
         sys.stderr.reconfigure(encoding="utf-8")
+    # Progression sur stdout : PowerShell affiche tout ce qui sort sur stderr comme une erreur (NativeCommandError)
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, stream=sys.stdout,
+                        format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+    for noisy in ("urllib3", "charset_normalizer"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 
     moteur.INCLUDE_AVITO_REPOSTS = args.include_reposts
     sink = CsvSink(args.output, fresh=args.fresh)
