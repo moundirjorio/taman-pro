@@ -215,11 +215,11 @@ def test_rejected_photo_on_edit_leaves_listing_untouched(client):
 
 
 ESTIMATE = {"brand": "Dacia", "model": "Duster", "year": 2020, "mileage_km": 76000, "fuel": "Diesel",
-            "gearbox": "Manuelle", "fiscal_power": 6, "condition": "Très bon", "city": "Rabat", "color": "Blanc"}
+            "gearbox": "Manuelle", "fiscal_power": 6, "condition": "Très bon", "color": "Blanc"}
 
 
 def test_estimate_price(client):
-    pytest.importorskip("lightgbm")
+    pytest.importorskip("xgboost")
     r = client.post("/api/estimate", json=ESTIMATE)
     assert r.status_code == 200, r.text
     est = r.json()
@@ -239,4 +239,6 @@ def test_estimate_price(client):
 
 def test_estimate_validation(client):
     r = client.post("/api/estimate", json={**ESTIMATE, "fuel": "Charbon"})
+    assert r.status_code == 422
+    r = client.post("/api/estimate", json={k: v for k, v in ESTIMATE.items() if k != "fiscal_power"})
     assert r.status_code == 422

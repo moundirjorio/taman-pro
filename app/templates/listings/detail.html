@@ -58,6 +58,13 @@
       <div class="panel sticky">
         <h1 class="detail-title">{{ listing.title }}</h1>
         <div class="detail-price">{{ listing.price_mad | mad }}</div>
+        {% if listing.price_drop_pct %}
+          <p class="price-drop">
+            <span class="price-drop-pill">↓ Prix en baisse de {{ listing.price_drop_pct }} %</span>
+            au lieu de <s>{{ listing.previous_price_mad | mad }}</s>
+            {% if listing.price_dropped_at %}· {{ listing.price_dropped_at | timeago }}{% endif %}
+          </p>
+        {% endif %}
         <p class="muted">{{ listing.city }} · publiée {{ listing.created_at | timeago }} · {{ listing.views }} vue{{ 's' if listing.views != 1 }}</p>
 
         {% if is_owner %}

@@ -93,7 +93,7 @@
     var form = estimator.closest("form");
     var estimateBtn = estimator.querySelector("[data-estimate-btn]");
     var result = estimator.querySelector("[data-estimate-result]");
-    var REQUIRED = { brand: "marque", model: "modèle", year: "année", mileage_km: "kilométrage", fuel: "carburant", gearbox: "boîte de vitesses" };
+    var REQUIRED = { brand: "marque", model: "modèle", year: "année", mileage_km: "kilométrage", fuel: "carburant", gearbox: "boîte de vitesses", fiscal_power: "puissance fiscale" };
     var fmt = function (n) { return n.toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g, " ") + " MAD"; };
     var el = function (tag, cls, text) {
       var node = document.createElement(tag);
@@ -121,7 +121,7 @@
         brand: get("brand"), model: get("model"), year: toInt("year"), mileage_km: toInt("mileage_km"),
         fuel: get("fuel"), gearbox: get("gearbox"), fiscal_power: toInt("fiscal_power"), horsepower: toInt("horsepower"),
         condition: orNull("condition"), body_type: orNull("body_type"), color: orNull("color"),
-        city: orNull("city"), first_hand: form.elements.first_hand ? form.elements.first_hand.checked : null
+        first_hand: form.elements.first_hand ? form.elements.first_hand.checked : null
       };
 
       estimateBtn.disabled = true;

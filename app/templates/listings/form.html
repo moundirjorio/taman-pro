@@ -25,8 +25,8 @@
         {{ select("condition", "État", CONDITIONS, values, errors) }}
       </div>
       <div class="row-2">
-        {{ select("body_type", "Carrosserie", BODY_TYPES, values, errors) }}
-        {{ select("color", "Couleur", COLORS, values, errors) }}
+        {{ select("body_type", "Carrosserie", BODY_TYPES, values, errors, required=false) }}
+        {{ select("color", "Couleur", COLORS, values, errors, required=false) }}
       </div>
       <div class="row-2">
         {{ select("fuel", "Carburant", FUELS, values, errors) }}

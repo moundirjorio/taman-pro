@@ -31,6 +31,7 @@ class ListingOut(BaseModel):
     condition: str | None
     first_hand: bool
     price_mad: int
+    previous_price_mad: int | None  # prix avant baisse, si le vendeur l'a baissé
     city: str
     status: str
     created_at: datetime
@@ -67,6 +68,7 @@ def _to_out(listing: dict, model=ListingOut, **extra):
         condition=listing.get("condition"),
         first_hand=listing.get("first_hand", False),
         price_mad=listing.get("price_mad", 0),
+        previous_price_mad=listing.get("previous_price_mad") if (listing.get("previous_price_mad") or 0) > listing.get("price_mad", 0) else None,
         city=listing.get("city", ""),
         status=listing.get("status", "active"),
         created_at=listing.get("created_at") or listing["_id"].generation_time,
@@ -105,13 +107,13 @@ class EstimateIn(BaseModel):
     mileage_km: int = Field(ge=0, le=1_500_000)
     fuel: Literal[tuple(FUELS)]
     gearbox: Literal[tuple(GEARBOXES)]
-    fiscal_power: int | None = Field(default=None, ge=1, le=60)
+    # Obligatoire : le modèle n'a jamais vu d'annonce sans puissance fiscale et surestime alors le prix
+    fiscal_power: int = Field(ge=1, le=60)
     horsepower: int | None = Field(default=None, ge=30, le=2000)
     condition: Literal[tuple(CONDITIONS)] | None = None
     body_type: Literal[tuple(BODY_TYPES)] | None = None
     color: Literal[tuple(COLORS)] | None = None
     first_hand: bool | None = None
-    city: str | None = Field(default=None, max_length=60)
 
 
 class EstimateOut(BaseModel):

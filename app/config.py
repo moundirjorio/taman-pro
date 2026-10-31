@@ -25,7 +25,10 @@ def _load_mongodb_url() -> str:
         for line in creds_file.read_text().splitlines():
             line = line.strip()
             if line.startswith("MONGODB_URI="):
-                uri = line.split("=", 1)[1].strip('"').strip("'")
+                line = line.split("=", 1)[1]
+            # Accepte aussi une URI seule sur la ligne (sans « MONGODB_URI= »)
+            uri = line.strip('"').strip("'")
+            if uri.startswith(("mongodb://", "mongodb+srv://")):
                 return _with_database(uri, "taman_pro")
     return "mongodb://localhost:27017/taman_pro"
 

@@ -2,10 +2,10 @@
 import random
 from datetime import timedelta
 
-from sqlalchemy import select
+from pymongo import MongoClient
 
-from .database import SessionLocal, create_schema
-from .models import Listing, User, utcnow
+from .config import MONGODB_URL
+from .models import utcnow
 from .security import hash_password
 
 DEMO_EMAIL = "demo@tamanpro.ma"
@@ -43,27 +43,30 @@ DESCRIPTIONS = [
 
 
 def main() -> None:
-    create_schema()
-    with SessionLocal() as db:
-        user = db.scalar(select(User).where(User.email == DEMO_EMAIL))
-        if user:
+    with MongoClient(MONGODB_URL) as client:
+        db = client.get_database()
+        if db.users.find_one({"email": DEMO_EMAIL}):
             print(f"Déjà initialisé. Connexion : {DEMO_EMAIL} / {DEMO_PASSWORD}")
             return
 
-        user = User(full_name="Compte Démo", email=DEMO_EMAIL, phone="0612345678",
-                    city="Casablanca", password_hash=hash_password(DEMO_PASSWORD))
-        db.add(user)
+        owner_id = db.users.insert_one({
+            "full_name": "Compte Démo", "email": DEMO_EMAIL, "phone": "0612345678",
+            "city": "Casablanca", "password_hash": hash_password(DEMO_PASSWORD), "created_at": utcnow(),
+        }).inserted_id
         rng = random.Random(42)
+        listings = []
         for i, (brand, model, year, km, fuel, gearbox, cv, price) in enumerate(CARS):
-            db.add(Listing(
-                owner=user, brand=brand, model=model, year=year, mileage_km=km, fuel=fuel,
-                gearbox=gearbox, fiscal_power=cv, body_type=BODY_TYPES[model], color=rng.choice(COLORS),
-                condition=rng.choice(["Excellent", "Très bon", "Bon"]), first_hand=rng.random() < 0.4, price_mad=price,
-                city=rng.choice(CITIES), title=f"{brand} {model} {year}",
-                description=rng.choice(DESCRIPTIONS), views=rng.randint(5, 300),
-                created_at=utcnow() - timedelta(hours=i * 7 + rng.randint(0, 6)),
-            ))
-        db.commit()
+            created_at = utcnow() - timedelta(hours=i * 7 + rng.randint(0, 6))
+            listings.append({
+                "owner_id": owner_id, "brand": brand, "model": model, "year": year, "mileage_km": km, "fuel": fuel,
+                "gearbox": gearbox, "fiscal_power": cv, "horsepower": None, "body_type": BODY_TYPES[model],
+                "color": rng.choice(COLORS), "condition": rng.choice(["Excellent", "Très bon", "Bon"]),
+                "first_hand": rng.random() < 0.4, "price_mad": price, "city": rng.choice(CITIES),
+                "title": f"{brand} {model} {year}", "description": rng.choice(DESCRIPTIONS),
+                "status": "active", "views": rng.randint(5, 300), "photos": [],
+                "created_at": created_at, "updated_at": created_at,
+            })
+        db.listings.insert_many(listings)
         print(f"{len(CARS)} annonces créées. Connexion : {DEMO_EMAIL} / {DEMO_PASSWORD}")
 
 

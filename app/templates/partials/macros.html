@@ -14,7 +14,7 @@
 
 {% macro select(name, label, options, values, errors, placeholder="Choisir…", required=true) -%}
 <div class="field{% if errors.get(name) %} has-error{% endif %}">
-  <label for="{{ name }}">{{ label }}</label>
+  <label for="{{ name }}">{{ label }}{% if not required %} <span class="optional">(facultatif)</span>{% endif %}</label>
   <select id="{{ name }}" name="{{ name }}" {% if required %}required{% endif %} {{ kwargs | xmlattr }}>
     <option value="">{{ placeholder }}</option>
     {% for opt in options %}
@@ -41,6 +41,9 @@
     <p class="card-brand">{{ l.brand }} <span>{{ l.year }}</span></p>
     <h3 class="card-title">{{ l.title }}</h3>
     <div class="card-price">{{ l.price_mad | mad }}</div>
+    {% if l.price_drop_pct %}
+      <p class="price-drop"><span class="price-drop-pill">↓ {{ l.price_drop_pct }} %</span> <s>{{ l.previous_price_mad | mad }}</s></p>
+    {% endif %}
     <p class="card-specs"><span>{{ l.year }}</span><span>{{ l.mileage_km | num }} km</span><span>{{ l.fuel }}</span><span>{{ l.gearbox }}</span></p>
     <p class="card-meta"><span>{{ l.city }} · {{ l.created_at | timeago }}</span><span class="card-arrow" aria-hidden="true">↗</span></p>
   </div>

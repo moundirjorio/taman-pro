@@ -24,6 +24,9 @@
       <div class="my-info">
         <a href="/annonces/{{ l.id }}" class="my-title">{{ l.title }}</a>
         <div class="card-price">{{ l.price_mad | mad }}</div>
+        {% if l.price_drop_pct %}
+          <p class="price-drop"><span class="price-drop-pill">↓ {{ l.price_drop_pct }} %</span> <s>{{ l.previous_price_mad | mad }}</s></p>
+        {% endif %}
         <p class="muted small">
           <span class="status status-{{ l.status }}">{{ 'En ligne' if l.status == 'active' else 'Vendue' }}</span>
           · {{ l.views }} vue{{ 's' if l.views != 1 }} · publiée {{ l.created_at | timeago }}
