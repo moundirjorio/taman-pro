@@ -5,9 +5,10 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from .features import norm, price_range, resolve_model
+from .features import confidence, find_band, norm, price_range, resolve_model, to_frame
 
 MODEL_DIR = Path(__file__).resolve().parent / "model"
+MODEL_FILE = "price_xgb.json"
 
 # Libellés affichés pour les caractéristiques non prises en compte par le modèle
 FEATURE_LABELS = {"color": "couleur", "body_type": "carrosserie", "horsepower": "puissance (ch)"}
@@ -30,17 +31,18 @@ class Estimate:
 @lru_cache(maxsize=1)
 def _load():
     try:
-        import lightgbm as lgb
-        import numpy as np
+        import pandas  # noqa: F401  nécessaire pour préparer les caractéristiques
+        import xgboost
     except ImportError as exc:
-        raise EstimatorUnavailable("lightgbm n'est pas installé (pip install -r requirements.txt).") from exc
-    meta_path = MODEL_DIR / "meta.json"
-    if not meta_path.exists():
+        raise EstimatorUnavailable("xgboost n'est pas installé (pip install -r requirements.txt).") from exc
+    meta_path, model_path = MODEL_DIR / "meta.json", MODEL_DIR / MODEL_FILE
+    if not (meta_path.exists() and model_path.exists()):
         raise EstimatorUnavailable("Modèle absent : lancez « python -m app.pricing.train ».")
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    boosters = {name: lgb.Booster(model_file=str(MODEL_DIR / f"price_{name}.txt")) for name in ("mid", "low", "high")}
-    index = {col: {v: i for i, v in enumerate(values)} for col, values in meta["vocab"].items()}
-    return np, meta, boosters, index
+    booster = xgboost.Booster()
+    booster.load_model(model_path)
+    known = {col: set(values) for col, values in meta["vocab"].items()}
+    return meta, booster, known
 
 
 def _round(value: float) -> int:
@@ -49,49 +51,35 @@ def _round(value: float) -> int:
 
 
 def estimate(car: dict) -> Estimate:
-    """car : brand, model, year, mileage_km, fuel, gearbox, et en option fiscal_power, horsepower,
-    condition, first_hand, city, color, body_type — avec les libellés du site."""
-    np, meta, boosters, index = _load()
+    """car : brand, model, year, mileage_km, fuel, gearbox, fiscal_power, et en option horsepower,
+    condition, first_hand, color, body_type — avec les libellés du site."""
+    from xgboost import DMatrix
 
-    model = resolve_model(car.get("brand"), car.get("model"), set(meta["vocab"]["model"]))
+    meta, booster, known = _load()
+
+    model = resolve_model(car.get("brand"), car.get("model"), known["model"])
     values = {
         **car,
         "brand": norm(car.get("brand")),
         "model": model,
-        "city": norm(car.get("city")),
         "color": norm(car.get("color")),
         "body_type": norm(car.get("body_type")),
         "first_hand": None if car.get("first_hand") is None else float(bool(car["first_hand"])),
+        "market_year": meta["market_year"],  # toujours au prix du marché le plus récent
     }
-    row = np.full((1, len(meta["features"])), np.nan)
-    for j, col in enumerate(meta["features"]):
-        value = values.get(col)
-        if value is None or value == "":
-            continue
-        if col in index:
-            code = index[col].get(value)
-            if code is not None:
-                row[0, j] = code
-        else:
-            row[0, j] = float(value)
-
-    mid, low, high = (math.exp(boosters[k].predict(row)[0]) for k in ("mid", "low", "high"))
-    low, high = (float(v) for v in price_range(mid, low, high, meta["interval_widen"]))
-
+    X = to_frame([values], meta["features"], meta["vocab"])
+    mid = math.exp(booster.predict(DMatrix(X, enable_categorical=True))[0])
     comparables = meta["model_counts"].get(model, 0) if model else 0
-    if comparables >= 50:
-        confidence = "haute"
-    elif comparables >= 5 and values["brand"] in index["brand"]:
-        confidence = "moyenne"
-    else:
-        confidence = "faible"
+    level = confidence(comparables, values["brand"] in known["brand"])
+    band = find_band(meta["residual_bands"], comparables, meta["market_year"] - car["year"])
+    low, high = (float(v) for v in price_range(mid, band))
 
     ignored = [label for feat, label in FEATURE_LABELS.items()
                if car.get(feat) not in (None, "") and feat not in meta["features"]]
     return Estimate(price_mad=_round(mid), low_mad=_round(low), high_mad=_round(high),
-                    confidence=confidence, comparables=comparables, ignored=ignored)
+                    confidence=level, comparables=comparables, ignored=ignored)
 
 
 def model_info() -> dict:
-    _, meta, _, _ = _load()
-    return {k: meta[k] for k in ("trained_at", "source", "training_rows", "features", "metrics")}
+    meta, _, _ = _load()
+    return {k: meta[k] for k in ("trained_at", "source", "algorithm", "training_rows", "features", "metrics")}

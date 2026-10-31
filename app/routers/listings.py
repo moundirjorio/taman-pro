@@ -1,3 +1,5 @@
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from bson import ObjectId
@@ -13,6 +15,13 @@ from ..security import check_csrf
 from ..templating import flash, render
 
 router = APIRouter()
+
+# Robots des moteurs de recherche et aperçus de liens (WhatsApp, Facebook…) : ne comptent pas comme des vues
+BOT_RE = re.compile(
+    r"bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|discord|skype|"
+    r"curl|wget|python-requests|httpx|headless",
+    re.IGNORECASE,
+)
 
 class PhotoWrapper:
     def __init__(self, data):
@@ -36,6 +45,29 @@ class ListingWrapper:
     @property
     def cover(self):
         return self.photos[0] if self.photos else None
+
+    @property
+    def price_drop_pct(self) -> int | None:
+        """Baisse en % par rapport au prix d'avant, ou None si le prix n'a pas baissé."""
+        previous = getattr(self, "previous_price_mad", None)
+        if not previous or previous <= self.price_mad:
+            return None
+        return max(round((previous - self.price_mad) * 100 / previous), 1)
+
+
+def price_drop_update(listing: dict, new_price: int) -> tuple[dict, dict]:
+    """Champs à $set / $unset pour suivre une baisse de prix lors d'une modification.
+
+    On garde le prix d'avant la première baisse : 100 000 -> 95 000 -> 90 000 affiche « 100 000, −10 % ».
+    Si le prix remonte au niveau d'origine ou au-dessus, la baisse n'est plus affichée.
+    """
+    current = listing.get("price_mad")
+    reference = max(listing.get("previous_price_mad") or 0, current or 0)
+    if current and new_price < current:
+        return {"previous_price_mad": reference, "price_dropped_at": utcnow()}, {}
+    if new_price >= reference:
+        return {}, {"previous_price_mad": "", "price_dropped_at": ""}
+    return {}, {}
 
 def _listing_values(listing: dict) -> dict[str, str]:
     return {
@@ -133,7 +165,8 @@ async def listing_detail(listing_id: str, request: Request, db = Depends(get_db)
 
     is_owner = user is not None and user["_id"] == listing["owner_id"]
     viewed = request.session.get("viewed", [])
-    if not is_owner and listing_id not in viewed:
+    is_bot = BOT_RE.search(request.headers.get("user-agent", "")) is not None
+    if not is_owner and not is_bot and listing_id not in viewed:
         await db.listings.update_one({"_id": ObjectId(listing_id)}, {"$inc": {"views": 1}})
         request.session["viewed"] = (viewed + [listing_id])[-100:]
 
@@ -181,16 +214,17 @@ async def update_listing(listing_id: str, request: Request, db = Depends(get_db)
     except ValueError as exc:
         return _form_page(request, listing, form_values(form), {"photos": str(exc)}, 422)
 
-    update_data = {**data, "updated_at": utcnow()}
+    drop_set, drop_unset = price_drop_update(listing, data["price_mad"])
+    update_data = {**data, **drop_set, "updated_at": utcnow()}
     latest_listing = await db.listings.find_one({"_id": ObjectId(listing_id)})
     final_photos = [p for p in latest_listing.get("photos", []) if p.get("position") not in to_delete_ids]
     for i, p in enumerate(final_photos):
         p["position"] = i
 
-    await db.listings.update_one(
-        {"_id": ObjectId(listing_id)},
-        {"$set": {**update_data, "photos": final_photos}}
-    )
+    changes = {"$set": {**update_data, "photos": final_photos}}
+    if drop_unset:
+        changes["$unset"] = drop_unset
+    await db.listings.update_one({"_id": ObjectId(listing_id)}, changes)
 
     for p in current_photos:
         if p.get("position") in to_delete_ids:
