@@ -9,4 +9,4 @@ bcrypt>=4.2
 # Estimation de prix (app/pricing)
 numpy>=1.26
 pandas>=2.2
-xgboost>=3.0
+lightgbm>=4.5

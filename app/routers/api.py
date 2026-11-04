@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from ..constants import BODY_TYPES, COLORS, CONDITIONS, FUELS, GEARBOXES, MIN_YEAR
+from ..constants import BODY_TYPES, COLORS, CONDITIONS, EQUIPMENT, FUELS, GEARBOXES, MIN_YEAR, ORIGINS
 from ..database import get_db
 from ..deps import object_id
 from ..search import parse_filters, search_listings
@@ -114,6 +114,9 @@ class EstimateIn(BaseModel):
     body_type: Literal[tuple(BODY_TYPES)] | None = None
     color: Literal[tuple(COLORS)] | None = None
     first_hand: bool | None = None
+    # Facultatifs : précisent l'estimation quand le vendeur les renseigne
+    origin: Literal[tuple(ORIGINS)] | None = None
+    equipment: list[Literal[tuple(EQUIPMENT)]] | None = None
 
 
 class EstimateOut(BaseModel):
@@ -128,9 +131,11 @@ class EstimateOut(BaseModel):
 @router.post("/estimate", response_model=EstimateOut)
 async def estimate_price(car: EstimateIn):
     """Estimation du prix du marché (MAD) à partir des caractéristiques du véhicule."""
-    from ..pricing.estimator import EstimatorUnavailable, estimate
+    from ..pricing.estimator import EstimatorUnavailable, UnknownBrand, estimate
     try:
         result = await run_in_threadpool(estimate, car.model_dump())
     except EstimatorUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc))
+    except UnknownBrand as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     return EstimateOut(**vars(result))

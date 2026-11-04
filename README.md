@@ -34,17 +34,47 @@ Ouvrir http://127.0.0.1:8010. Compte de démo : `demo@tamanpro.ma` / `demo1234`.
 
 ## Estimation du prix (IA)
 
-Modèle **XGBoost** (gradient boosting) entraîné sur les deux CSV de `scrap/` pour prédire le log du prix : `cars_dataframe(in).csv` (~63 000 annonces, marché 2024) et `marketplace_listings.csv` (~16 000 annonces collectées par `scrap/` en 2026). L'année du marché fait partie des caractéristiques : le modèle apprend l'écart de prix entre les deux périodes et estime toujours au prix du marché le plus récent. Les annonces incohérentes sont retirées avant l'entraînement (année très éloignée des autres annonces du modèle, électrique pour un modèle thermique ou l'inverse) et un kilométrage sous 1 000 km sur une voiture de 2 ans ou plus devient inconnu (saisi en milliers). Le code est dans `app/pricing/` et le modèle entraîné dans `app/pricing/model/price_xgb.json`. L'ancien réseau de neurones (MLP) est conservé dans `pricing_mlp_backup/`.
+Modèles **LightGBM** (gradient boosting) entraînés sur les deux CSV de `scrap/` pour prédire le log du prix : `cars_dataframe(in).csv` (~60 000 annonces retenues, marché 2024) et `marketplace_listings.csv` (~16 000 annonces collectées par `scrap/` en 2026). L'année du marché fait partie des caractéristiques : le modèle apprend l'écart de prix entre les deux périodes et estime toujours au prix du marché le plus récent. Le code est dans `app/pricing/` et les modèles entraînés dans `app/pricing/model/`. Les anciens modèles sont conservés dans `pricing_xgboost_backup/`, `pricing_mlp_backup/` et `pricing_lightgbm_backup/`.
 
 ```powershell
-python -m app.pricing.train                   # réentraîner, ou : python -m app.pricing.train autre.csv autre_marketplace.csv
+python -m app.pricing.train                   # réentraîner (environ 5 minutes), ou : python -m app.pricing.train autre.csv autre_marketplace.csv
 ```
 
-- **Caractéristiques utilisées** : marque, modèle, année, âge, année du marché, kilométrage, carburant, boîte, puissance fiscale (obligatoire pour estimer), état, première main.
+Chaque problème a sa solution, retenue parce qu'elle a gagné à l'essai sur des voitures jamais vues :
+
+| Problème | Solution |
+|---|---|
+| Prix aberrants (prix d'appel, mensualités, `1 111 111`…) | Prix en centimes corrigés (`3 000 000` → 30 000 MAD), prix qu'aucune voiture comparable ne confirme écartés de l'entraînement, erreur de Huber étroite |
+| Kilométrages impossibles | Deviennent inconnus plutôt que faux (`999 999`, 2 000 km sur une voiture de 15 ans) |
+| Une même voiture sous plusieurs noms | Table de noms dans `features.py` : `Golf 7` → `Golf` (l'année distingue les générations), `19` → `R19`, marques en code (`73` → Abarth). Finitions reconnues : `C 220 d` → Classe C, `320d` → Série 3 |
+| Prix illogiques | Plus de kilomètres ou d'âge ne rend jamais une voiture plus chère, plus de puissance jamais moins chère (règles imposées au modèle). L'année est remise en ordre à l'estimation jusqu'à 25 ans ; au-delà, une voiture de collection peut valoir plus qu'une récente |
+| Modèle absent ou trop rare (moins de 5 annonces) | Modèle dédié, sans le nom du modèle, évalué sur des modèles entièrement cachés. Fiabilité toujours faible. Un nom qui ne fait que commencer comme un modèle connu reste inconnu (BMW « X » n'est pas traité comme un X1) |
+| Marque absente des données ou « Autre » | Pas d'estimation : `POST /api/estimate` répond 422 avec un message |
+| Champs facultatifs laissés vides | Le modèle s'entraîne sur chaque annonce avec et sans ces champs, et reste bon dans les deux cas |
+| Fourchette trop étroite sur les voitures chères | Quantiles 15 et 85 pour la forme, calibrés sur les annonces 2026 pour que 70 % des prix réels y tombent |
+| Fiabilité qui ne disait pas grand-chose | Haute, moyenne ou faible selon la largeur de la fourchette et le nombre d'annonces de la même voiture (modèle, carburant, boîte, à 2 ans près) |
+
+- **Caractéristiques utilisées** : marque, modèle, année, âge, année du marché, kilométrage, carburant, boîte, puissance fiscale (obligatoire pour estimer), état, première main. En option : origine et équipements, acceptés par `POST /api/estimate` mais pas encore demandés dans le formulaire.
+- **Essayé sans gain** : XGBoost, CatBoost, mélange de plusieurs modèles, prix des annonces comparables en entrée, nombre de portes.
 - **Ville non utilisée** : à voiture égale, elle ne change le prix que de -2 à +4 %, et le modèle était un peu moins précis avec elle.
 - **Pas encore utilisées** : couleur, carrosserie et puissance (ch). Elles sont saisies et enregistrées avec l'annonce, mais le CSV ne contient pas ces colonnes. Si un futur CSV contient `Color`, `Body Type` ou `Horsepower`, le script d'entraînement les prend en compte automatiquement.
-- **Fourchette** : écarts entre prix réels et estimés observés en validation, par groupe de voitures comparables (nombre d'annonces du même modèle : 0-4, 5-9, 10-19, 20-49, 50-199, 200+ ; et âge : 0-9, 10-19, 20+ ans). Elle est étroite pour un modèle courant et récent (environ ±12 %) et large pour un modèle rare ou ancien.
-- **Précision** (sur 15 % des données gardées de côté) : erreur médiane de 8,9 % (8,8 % sur le marché 2024, 9,4 % sur les annonces 2026), 80 % des estimations à moins de 20 % du prix réel. La fourchette affichée contient le vrai prix dans environ 70 % des cas. Le détail est dans `app/pricing/model/meta.json`.
+
+**Précision** mesurée sur 2 319 voitures du marché 2026 mises de côté avant tout essai, sans doublon d'une voiture dans l'entraînement, aux prix tels que publiés. Ce sont des prix demandés, pas des prix de vente. Le modèle livré a ensuite été réentraîné sur toutes les annonces ; ses métriques de validation sont dans `app/pricing/model/meta.json`.
+
+| | Formulaire actuel | Avec origine et équipements |
+|---|---|---|
+| Erreur médiane | 8,1 % | 7,4 % |
+| Estimations à moins de 10 % du prix réel | 58,6 % | 60,6 % |
+| Estimations à moins de 20 % du prix réel | 82,8 % | 84,0 % |
+| Prix réel dans la fourchette | 72,2 % | 71,3 % |
+
+| Fiabilité affichée | Part des estimations | Erreur médiane | À moins de 20 % du prix réel |
+|---|---|---|---|
+| Haute | 53 % | 6,2 % | 92,5 % |
+| Moyenne | 34 % | 10,4 % | 79,3 % |
+| Faible | 13 % | 19,7 % | 51,6 % |
+
+Sur un modèle absent des données, l'erreur médiane est de 15,5 %. Les voitures de plus de 500 000 MAD restent les moins bien estimées : erreur médiane d'environ 22 %, en partie à cause de prix aberrants dans cette tranche.
 
 ## Tests
 

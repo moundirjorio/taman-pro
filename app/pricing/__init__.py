@@ -1,1 +1,1 @@
-"""Estimation du prix des véhicules (réseau de neurones MLP entraîné sur l'historique d'annonces)."""
+"""Estimation du prix des véhicules (modèles LightGBM entraînés sur l'historique d'annonces)."""

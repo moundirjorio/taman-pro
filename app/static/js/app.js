@@ -144,7 +144,7 @@
             el("p", "estimate-range", "Fourchette probable : " + fmt(est.low_mad) + " – " + fmt(est.high_mad))
           ];
           var basis = est.comparables
-            ? "Fiabilité " + est.confidence + " · basée sur " + est.comparables.toLocaleString("fr-FR") + " annonces de ce modèle."
+            ? "Fiabilité " + est.confidence + "."
             : "Fiabilité faible : modèle peu présent dans nos données, estimation basée sur la marque et les caractéristiques.";
           nodes.push(el("p", "hint", basis));
           if (est.ignored.length) {
