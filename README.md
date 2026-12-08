@@ -1,5 +1,25 @@
 # Taman Pro — Plateforme d'annonces auto (Phase 1)
 
+### Interface automobile « Drive »
+
+L’interface active utilise `app/static/css/drive.css` : accueil automobile panoramique, recherche compacte, catalogue avec filtres latéraux et vue grille/liste mémorisée dans le navigateur. Le visuel d’accueil généré est un véhicule conceptuel ; les annonces conservent leurs propres photos, ou affichent explicitement « Photo non fournie ». Les pages de connexion, d’estimation et de détail utilisent la même identité. Ouvrir http://127.0.0.1:8010 après lancement de `lancer-site.cmd` ; actualiser avec Ctrl+F5 pour recharger les styles.
+
+## Refonte de l’interface — décembre 2026
+
+Nouvelle identité bleu nuit et vert, navigation mobile, thèmes clair/sombre, cartes et formulaires harmonisés. La page `/estimation` permet une estimation sans inscription. La recherche accepte maintenant plusieurs mots répartis entre marque, modèle et titre, ainsi que le filtre `body_type`. La pagination est ramenée à la dernière page disponible.
+
+Le code actuel utilise **MongoDB / Motor et GridFS** (les références SQLite/SQLAlchemy plus bas décrivent la version initiale). Installez les dépendances avec `python -m pip install -r requirements.txt`, configurez `MONGODB_URL`, puis lancez `python -m uvicorn app.main:app --reload --port 8010`.
+
+Pour tester sans serveur MongoDB local, dans PowerShell :
+
+```powershell
+python -m pip install -r requirements-dev.txt
+$env:TAMAN_TEST_MEMORY = "1"
+python -m pytest -q
+```
+
+Ce mode utilise une base et un stockage de photos en mémoire : il vérifie les parcours applicatifs, mais ne valide pas la connexion Atlas ni les entrées/sorties GridFS réelles. Sans cette variable, les tests utilisent leur base MongoDB locale isolée habituelle.
+
 Plateforme d'achat-vente de voitures d'occasion au Maroc. Cette version couvre la **Phase 1 — Fondations** du plan directeur : dépôt d'annonces, recherche avancée, comptes utilisateurs. Les modules IA (prix, assistant, matching) viendront se brancher dessus.
 
 ## Fonctionnalités
@@ -32,15 +52,18 @@ Ouvrir http://127.0.0.1:8010. Compte de démo : `demo@tamanpro.ma` / `demo1234`.
 
 ## Estimation du prix (IA)
 
-Modèle **LightGBM** entraîné sur `cars_dataframe(in).csv` (~64 000 annonces exploitables après nettoyage). Le code est dans `app/pricing/` et les modèles entraînés dans `app/pricing/model/`.
+**Régression linéaire** (ridge) sur le logarithme du prix, entraînée sur `cars_dataframe(in).csv` (~64 000 annonces exploitables après nettoyage). Chaque caractéristique multiplie le prix par un facteur fixe (ex. Dacia ×0,72, boîte automatique ×1,08 par rapport à la moyenne). Le code est dans `app/pricing/` et les coefficients dans `app/pricing/model/linear_model.json`.
 
 ```powershell
-python -m app.pricing.train                   # réentraîner (≈ 1 min), ou : python -m app.pricing.train autre.csv
+python -m app.pricing.train                   # réentraîner (≈ 10 s), ou : python -m app.pricing.train autre.csv
 ```
+
+- **Colonnes du modèle** : année et kilométrage (avec leur carré), puissance fiscale, première main, plus une colonne 0/1 par marque, modèle, carburant, boîte, état et ville. Une marque, un modèle (moins de 5 annonces) ou une ville (moins de 20) inconnus sont simplement ignorés : un modèle inconnu est estimé à partir de sa marque.
+- **Fourchette** : écarts réellement observés entre prix et estimation (15ᵉ et 85ᵉ centiles), plus larges quand la fiabilité est faible.
 
 - **Caractéristiques utilisées** : marque, modèle, année, kilométrage, carburant, boîte, puissance fiscale, état, première main, ville.
 - **Pas encore utilisées** : couleur, carrosserie et puissance (ch). Elles sont saisies et enregistrées avec l'annonce, mais le CSV ne contient pas ces colonnes. Si un futur CSV contient `Color`, `Body Type` ou `Horsepower`, le script d'entraînement les prend en compte automatiquement.
-- **Précision** (sur 15 % des données gardées de côté) : erreur médiane de 9 %, 80 % des estimations à moins de 20 % du prix réel. La fourchette affichée contient le vrai prix dans environ 70 % des cas. Le détail est dans `app/pricing/model/meta.json`.
+- **Précision** (sur 15 % des données gardées de côté) : erreur médiane de 11 %, 74 % des estimations à moins de 20 % du prix réel. La fourchette affichée contient le vrai prix dans environ 70 % des cas. Le détail est dans `app/pricing/model/linear_model.json` (`metrics`).
 
 ## Tests
 

@@ -219,7 +219,7 @@ ESTIMATE = {"brand": "Dacia", "model": "Duster", "year": 2020, "mileage_km": 760
 
 
 def test_estimate_price(client):
-    pytest.importorskip("lightgbm")
+    pytest.importorskip("numpy")
     r = client.post("/api/estimate", json=ESTIMATE)
     assert r.status_code == 200, r.text
     est = r.json()

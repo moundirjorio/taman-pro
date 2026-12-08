@@ -21,6 +21,8 @@ def fmt_mad(value: int | None) -> str:
 
 
 def timeago(dt: datetime) -> str:
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     seconds = int((now - dt).total_seconds())
     if seconds < 60:

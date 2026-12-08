@@ -7,6 +7,9 @@ itsdangerous>=2.2
 bcrypt>=4.2
 # Estimation de prix (app/pricing)
 numpy>=1.26
-lightgbm>=4.3
 # Décommenter pour utiliser PostgreSQL :
 # psycopg[binary]>=3.2
+
+# MongoDB et stockage des photos GridFS
+motor>=3.7,<4
+email-validator>=2.2

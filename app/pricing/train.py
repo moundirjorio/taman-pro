@@ -1,39 +1,38 @@
 """Entraînement du modèle d'estimation de prix : python -m app.pricing.train [chemin.csv]
 
-Produit dans app/pricing/model/ :
-  price_mid.txt / price_low.txt / price_high.txt   modèles LightGBM (prix médian et fourchette)
-  meta.json                                        vocabulaire des catégories, métriques, volumes par modèle
+Régression linéaire sur le logarithme du prix : chaque caractéristique multiplie le prix par un
+facteur fixe (ex. boîte automatique ×1,12). Le modèle est une simple liste de coefficients.
+
+Produit dans app/pricing/model/linear_model.json : coefficients, normalisation des colonnes,
+vocabulaire des catégories, fourchettes, métriques et nombre d'annonces par modèle.
 """
 import csv
 import json
-import math
 import random
 import sys
 from collections import Counter
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-import lightgbm as lgb
 import numpy as np
 
 from .features import (
     CATEGORICAL, CSV_CONDITIONS, CSV_FUELS, CSV_GEARBOXES, NUMERIC, OPTIONAL_CSV_COLUMNS,
-    model_key, norm, parse_int, parse_mileage, price_range,
+    column_names, confidence, design_matrix, model_key, norm, parse_int, parse_mileage,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_CSV = BASE_DIR.parent.parent / "cars_dataframe(in).csv"
 MODEL_DIR = BASE_DIR / "model"
+MODEL_FILE = MODEL_DIR / "linear_model.json"
 
 MIN_PRICE, MAX_PRICE = 5_000, 5_000_000
 MIN_COUNT = {"model": 5, "city": 20}  # en dessous, la catégorie est traitée comme inconnue
 LOW_Q, HIGH_Q = 0.15, 0.85  # fourchette affichée : 70 % des ventes y tombent
-
-PARAMS = {
-    "learning_rate": 0.05, "num_leaves": 63, "min_data_in_leaf": 20, "feature_fraction": 0.9,
-    "bagging_fraction": 0.9, "bagging_freq": 1, "cat_smooth": 10, "max_cat_to_onehot": 8,
-    "seed": 42, "verbose": -1,
-}
+# Pénalité ridge testées : évite des coefficients extrêmes pour les modèles/villes rares et
+# règle la redondance marque/modèle (sans elle, le système n'a pas de solution unique)
+ALPHAS = [0.1, 0.3, 1, 3, 10, 30]
+CHUNK = 4096
 
 
 def read_rows(path: Path) -> list[dict]:
@@ -77,39 +76,43 @@ def to_record(row: dict, optional: dict[str, str]) -> dict | None:
     return record
 
 
-def build_vocab(records: list[dict], categorical: list[str]) -> dict[str, list[str]]:
+def build_spec(records: list[dict], categorical: list[str], numeric: list[str]) -> dict:
+    """Vocabulaire des catégories et moyenne / écart-type des colonnes numériques."""
     vocab = {}
     for col in categorical:
         counts = Counter(r[col] for r in records if r.get(col))
         vocab[col] = sorted(v for v, n in counts.items() if n >= MIN_COUNT.get(col, 1))
-    return vocab
+    scaling = {}
+    for f in numeric:
+        values = np.array([r[f] for r in records if r.get(f) is not None], dtype=float)
+        mean = float(values.mean()) if len(values) else 0.0
+        std = float(values.std()) if len(values) else 1.0
+        scaling[f] = [mean, std or 1.0]
+    return {"categorical": categorical, "numeric": numeric, "vocab": vocab, "scaling": scaling}
 
 
-def encode(records: list[dict], features: list[str], vocab: dict[str, list[str]]) -> np.ndarray:
-    index = {col: {v: i for i, v in enumerate(values)} for col, values in vocab.items()}
-    X = np.full((len(records), len(features)), np.nan)
-    for i, r in enumerate(records):
-        for j, col in enumerate(features):
-            value = r.get(col)
-            if value is None:
-                continue
-            if col in index:
-                code = index[col].get(value)
-                if code is not None:
-                    X[i, j] = code
-            else:
-                X[i, j] = value
-    return X
+def normal_equations(records: list[dict], spec: dict) -> tuple[np.ndarray, np.ndarray]:
+    """XᵀX et Xᵀy, calculés par blocs pour ne jamais garder toute la matrice en mémoire."""
+    XtX = Xty = None
+    for start in range(0, len(records), CHUNK):
+        chunk = records[start:start + CHUNK]
+        X = design_matrix(chunk, spec)
+        y = np.log([r["price"] for r in chunk])
+        XtX = X.T @ X if XtX is None else XtX + X.T @ X
+        Xty = X.T @ y if Xty is None else Xty + X.T @ y
+    return XtX, Xty
 
 
-def fit(X, y, cat_idx, objective: dict, X_val=None, y_val=None, rounds: int = 3000):
-    params = {**PARAMS, **objective}
-    train = lgb.Dataset(X, y, categorical_feature=cat_idx, free_raw_data=False)
-    if X_val is None:
-        return lgb.train(params, train, num_boost_round=rounds)
-    valid = lgb.Dataset(X_val, y_val, reference=train)
-    return lgb.train(params, train, num_boost_round=rounds, valid_sets=[valid],
-                     callbacks=[lgb.early_stopping(100, verbose=False)])
+def solve(XtX: np.ndarray, Xty: np.ndarray, alpha: float) -> np.ndarray:
+    """Moindres carrés pénalisés (ridge) : (XᵀX + αI) w = Xᵀy, constante non pénalisée."""
+    penalty = np.full(len(Xty), alpha)
+    penalty[0] = 0.0
+    return np.linalg.solve(XtX + np.diag(penalty), Xty)
+
+
+def predict_log(records: list[dict], spec: dict, weights: np.ndarray) -> np.ndarray:
+    return np.concatenate([design_matrix(records[s:s + CHUNK], spec) @ weights
+                           for s in range(0, len(records), CHUNK)])
 
 
 def main(csv_path: Path = DEFAULT_CSV) -> None:
@@ -122,76 +125,81 @@ def main(csv_path: Path = DEFAULT_CSV) -> None:
 
     categorical = [c for c in CATEGORICAL if c in records[0]]
     numeric = [c for c in NUMERIC if c in records[0]]
-    features = categorical + numeric
-    cat_idx = list(range(len(categorical)))
 
     random.Random(42).shuffle(records)
     split = int(len(records) * 0.85)
     train_r, valid_r = records[:split], records[split:]
-    vocab = build_vocab(train_r, categorical)
-    X_tr, X_va = encode(train_r, features, vocab), encode(valid_r, features, vocab)
-    y_tr = np.log([r["price"] for r in train_r])
+    spec = build_spec(train_r, categorical, numeric)
+    XtX, Xty = normal_equations(train_r, spec)
     y_va_price = np.array([r["price"] for r in valid_r])
     y_va = np.log(y_va_price)
 
-    objectives = {
-        "mid": {"objective": "regression"},
-        "low": {"objective": "quantile", "alpha": LOW_Q},
-        "high": {"objective": "quantile", "alpha": HIGH_Q},
-    }
-    rounds, preds = {}, {}
-    for name, obj in objectives.items():
-        booster = fit(X_tr, y_tr, cat_idx, obj, X_va, y_va)
-        rounds[name] = booster.best_iteration or booster.current_iteration()
-        preds[name] = np.exp(booster.predict(X_va, num_iteration=rounds[name]))
+    # Choix de la pénalité sur les 15 % d'annonces gardées de côté
+    best = None
+    for alpha in ALPHAS:
+        weights = solve(XtX, Xty, alpha)
+        pred = predict_log(valid_r, spec, weights)
+        rmse = float(np.sqrt(np.mean((pred - y_va) ** 2)))
+        print(f"  alpha={alpha:<5} erreur (log) {rmse:.4f}")
+        if best is None or rmse < best[0]:
+            best = (rmse, alpha, pred)
+    _, alpha, pred_log = best
 
-    # Les modèles quantiles sont trop optimistes : on élargit la fourchette jusqu'à couvrir
-    # réellement HIGH_Q - LOW_Q des prix de validation
-    target = HIGH_Q - LOW_Q
-    widen = 1.0
-    while widen < 3:
-        low, high = price_range(preds["mid"], preds["low"], preds["high"], widen)
-        if np.mean((y_va_price >= low) & (y_va_price <= high)) >= target:
-            break
-        widen += 0.05
-    preds["low"], preds["high"] = low, high
+    # Fourchette : écarts réellement observés entre prix et estimation, par niveau de fiabilité
+    # (un modèle inconnu se trompe beaucoup plus qu'une Logan vue 2 000 fois)
+    train_counts = Counter(r["model"] for r in train_r)
+    brands = set(spec["vocab"]["brand"])
+    groups = np.array([
+        confidence(train_counts.get(r["model"], 0) if r["model"] in spec["vocab"]["model"] else 0, r["brand"] in brands)
+        for r in valid_r
+    ])
+    residuals = y_va - pred_log
+    overall = [float(np.quantile(residuals, LOW_Q)), float(np.quantile(residuals, HIGH_Q))]
+    intervals = {}
+    for level in ("haute", "moyenne", "faible"):
+        res = residuals[groups == level]
+        intervals[level] = ([float(np.quantile(res, LOW_Q)), float(np.quantile(res, HIGH_Q))]
+                            if len(res) >= 50 else overall)
+    low = np.exp(pred_log + np.array([intervals[g][0] for g in groups]))
+    high = np.exp(pred_log + np.array([intervals[g][1] for g in groups]))
 
-    ape = np.abs(preds["mid"] - y_va_price) / y_va_price
+    pred = np.exp(pred_log)
+    ape = np.abs(pred - y_va_price) / y_va_price
     metrics = {
         "validation_rows": len(valid_r),
-        "mae_mad": round(float(np.mean(np.abs(preds["mid"] - y_va_price)))),
+        "alpha": alpha,
+        "mae_mad": round(float(np.mean(np.abs(pred - y_va_price)))),
         "median_abs_pct_error": round(float(np.median(ape)) * 100, 1),
         "mean_abs_pct_error": round(float(np.mean(ape)) * 100, 1),
         "within_10_pct": round(float(np.mean(ape <= 0.10)) * 100, 1),
         "within_20_pct": round(float(np.mean(ape <= 0.20)) * 100, 1),
-        "interval_widen": round(widen, 2),
-        "interval_coverage_pct": round(float(np.mean((y_va_price >= preds["low"]) & (y_va_price <= preds["high"]))) * 100, 1),
-        "r2_log": round(1 - float(np.sum((np.log(preds["mid"]) - y_va) ** 2) / np.sum((y_va - y_va.mean()) ** 2)), 3),
+        "interval_coverage_pct": round(float(np.mean((y_va_price >= low) & (y_va_price <= high))) * 100, 1),
+        "r2_log": round(1 - float(np.sum((pred_log - y_va) ** 2) / np.sum((y_va - y_va.mean()) ** 2)), 3),
+        "validation_rows_by_confidence": {g: int(np.sum(groups == g)) for g in ("haute", "moyenne", "faible")},
     }
     print("Validation :", json.dumps(metrics, ensure_ascii=False))
 
-    # Modèle final réentraîné sur toutes les données avec le nombre d'itérations trouvé
-    vocab = build_vocab(records, categorical)
-    X_all = encode(records, features, vocab)
-    y_all = np.log([r["price"] for r in records])
-    MODEL_DIR.mkdir(exist_ok=True)
-    for name, obj in objectives.items():
-        booster = fit(X_all, y_all, cat_idx, obj, rounds=max(math.ceil(rounds[name] * 1.1), 50))
-        booster.save_model(str(MODEL_DIR / f"price_{name}.txt"))
+    # Modèle final réentraîné sur toutes les données avec la pénalité retenue
+    spec = build_spec(records, categorical, numeric)
+    weights = solve(*normal_equations(records, spec), alpha)
+    names = column_names(spec)
 
-    meta = {
+    model = {
+        "algorithm": "linear_regression_ridge_log_price",
         "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "source": csv_path.name,
         "training_rows": len(records),
-        "features": features,
-        "categorical": categorical,
-        "vocab": vocab,
-        "interval_widen": round(widen, 2),
+        "features": categorical + numeric,
+        **spec,
+        "columns": names,
+        "weights": [round(float(w), 6) for w in weights],
+        "intervals": {k: [round(v, 4) for v in pair] for k, pair in intervals.items()},
         "model_counts": dict(Counter(r["model"] for r in records)),
         "metrics": metrics,
     }
-    (MODEL_DIR / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
-    print(f"Modèles enregistrés dans {MODEL_DIR}")
+    MODEL_DIR.mkdir(exist_ok=True)
+    MODEL_FILE.write_text(json.dumps(model, ensure_ascii=False), encoding="utf-8")
+    print(f"{len(weights)} coefficients enregistrés dans {MODEL_FILE}")
 
 
 if __name__ == "__main__":

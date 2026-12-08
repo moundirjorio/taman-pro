@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from urllib.parse import quote
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -11,7 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from .config import BASE_DIR, HTTPS_ONLY, SECRET_KEY, SESSION_MAX_AGE
 from bson import ObjectId
 from .database import connect_to_mongo, close_mongo_connection
-from .deps import LoginRequired
+from .deps import LoginRequired, get_current_user
 from .photos import load_photo
 
 from .routers import account, api, auth, listings
@@ -40,6 +40,12 @@ app.include_router(auth.router)
 app.include_router(listings.router, prefix="/annonces")
 app.include_router(account.router)
 app.include_router(api.router)
+
+
+@app.get("/estimation")
+async def estimation_page(request: Request, user=Depends(get_current_user)):
+    from datetime import date
+    return render(request, "estimate.html", current_year=date.today().year)
 
 @app.get("/uploads/{filename}")
 async def photo(filename: str):

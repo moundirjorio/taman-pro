@@ -1,116 +1,59 @@
 {% extends "base.html" %}
 {% from "partials/macros.html" import listing_card %}
-
 {% block content %}
-<section class="hero">
-  <div class="container">
-    <div class="hero-intro">
-      <div class="hero-copy">
-        <p class="eyebrow"><span class="live-dot"></span> L'OCCASION DE PRENDRE UN NOUVEAU DÉPART</p>
-        <h1>Changez de voiture.<br><span class="gold">Pas de rêves.</span></h1>
-        <p class="hero-sub">La citadine du quotidien ou l'évasion du week-end.<br class="desktop-break"> Trouvez votre prochaine voiture, partout au Maroc.</p>
-        <div class="hero-links"><a href="#annonces" class="btn btn-primary">Explorer les annonces <span aria-hidden="true">↗</span></a><a href="/annonces/nouvelle" class="hero-sell">Vendre ma voiture <span aria-hidden="true">→</span></a></div>
-        <div class="hero-location"><span aria-hidden="true">◎</span> Du premier clic au prochain kilomètre.</div>
-      </div>
-      <figure class="hero-visual">
-        <img src="/static/img/hero-road.jpg" alt="Voiture sportive grise sur une route bordée d'arbres" width="1600" height="1067" fetchpriority="high">
-        <span class="visual-tag">LE PLAISIR DE LA ROUTE</span>
-        <figcaption><span>Votre prochaine histoire.<br><strong>À vous de la conduire.</strong></span><a href="#annonces" aria-label="Découvrir les annonces" class="visual-arrow">↗</a></figcaption>
-      </figure>
+<section class="drive-hero" aria-labelledby="drive-title">
+  <div class="drive-scene" aria-hidden="true"></div>
+  <div class="container drive-hero-inner">
+    <div class="drive-copy">
+      <p class="drive-eyebrow"><span aria-hidden="true">✳</span> LE MARCHÉ AUTO. UNE NOUVELLE DIMENSION.</p>
+      <h1 id="drive-title">L’instinct de conduire.<br><em>Le pouvoir<br>de choisir.</em></h1>
+      <p>Votre prochaine voiture vous attend.<br>Explorez les annonces au Maroc et trouvez votre évidence.</p>
+      <a class="drive-explore" href="#annonces">Explorer les véhicules <span aria-hidden="true">＋</span></a>
     </div>
-
-    <form method="get" action="/" class="search">
-      <div class="search-heading"><span class="search-heading-icon" aria-hidden="true">⌕</span><h2>Trouvez votre prochain départ</h2><span class="search-heading-note">Votre voiture. Votre budget. Votre ville.</span></div>
-      <div class="search-main">
-        <label class="search-field"><span>Quelle voiture cherchez-vous ?</span><input type="search" name="q" value="{{ filters.q }}" placeholder="Marque, modèle… ex : Dacia Duster" aria-label="Recherche"></label>
-        <label class="search-field"><span>Où cherchez-vous ?</span><select name="city" aria-label="Ville">
-          <option value="">Tout le Maroc</option>
-          {% for c in CITIES %}<option value="{{ c }}" {% if filters.city == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
-        </select></label>
-        <button type="submit" class="btn btn-gold">Rechercher <span aria-hidden="true">↗</span></button>
-      </div>
-
-      <details class="filters" {% if filters.active_count %}open{% endif %}>
-        <summary>Filtres avancés{% if filters.active_count %} ({{ filters.active_count }}){% endif %}</summary>
-        <div class="filters-grid">
-          <label>Marque
-            <select name="brand">
-              <option value="">Toutes</option>
-              {% for b in BRANDS %}<option value="{{ b }}" {% if filters.brand == b %}selected{% endif %}>{{ b }}</option>{% endfor %}
-            </select>
-          </label>
-          <label>Carburant
-            <select name="fuel">
-              <option value="">Tous</option>
-              {% for f in FUELS %}<option value="{{ f }}" {% if filters.fuel == f %}selected{% endif %}>{{ f }}</option>{% endfor %}
-            </select>
-          </label>
-          <label>Boîte
-            <select name="gearbox">
-              <option value="">Toutes</option>
-              {% for g in GEARBOXES %}<option value="{{ g }}" {% if filters.gearbox == g %}selected{% endif %}>{{ g }}</option>{% endfor %}
-            </select>
-          </label>
-          <label>Prix min (MAD)<input type="number" name="price_min" min="0" step="1000" value="{{ filters.price_min or '' }}"></label>
-          <label>Prix max (MAD)<input type="number" name="price_max" min="0" step="1000" value="{{ filters.price_max or '' }}"></label>
-          <label>Année min<input type="number" name="year_min" min="1980" value="{{ filters.year_min or '' }}"></label>
-          <label>Année max<input type="number" name="year_max" min="1980" value="{{ filters.year_max or '' }}"></label>
-          <label>Kilométrage max<input type="number" name="km_max" min="0" step="5000" value="{{ filters.km_max or '' }}"></label>
-        </div>
-        <div class="filters-actions">
-          <a href="/" class="btn btn-ghost btn-sm">Réinitialiser</a>
-          <button type="submit" class="btn btn-primary btn-sm">Appliquer</button>
-        </div>
+    <div class="drive-caption"><span>DES ENVIES AUX CLÉS.</span><strong>La route commence ici.</strong><small>Visuel d’ambiance · véhicule conceptuel</small></div>
+    <div class="drive-side-label" aria-hidden="true">TAMAN PRO / AUTOMOTIVE EXPERIENCE</div>
+  </div>
+</section>
+<section class="container search-dock" aria-label="Rechercher une voiture">
+  <div class="dock-top"><div class="dock-tabs"><span class="dock-active">Acheter une voiture</span><a href="/annonces/nouvelle">Vendre ma voiture</a><a href="/estimation">Estimation IA <span class="ai-star" aria-hidden="true">✧</span></a></div><span class="dock-country">Tout le Maroc. Toutes vos envies.</span></div>
+  <form method="get" action="/annonces/#annonces" class="drive-search">
+    <label><span>Votre recherche</span><input type="search" name="q" value="{{ filters.q }}" placeholder="Ex. : Dacia Duster" aria-label="Marque ou modèle"></label>
+    <label><span>Marque</span><select name="brand"><option value="">Toutes les marques</option>{% for b in BRANDS %}<option value="{{ b }}" {% if filters.brand == b %}selected{% endif %}>{{ b }}</option>{% endfor %}</select></label>
+    <label><span>Localisation</span><select name="city"><option value="">Tout le Maroc</option>{% for c in CITIES %}<option value="{{ c }}" {% if filters.city == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+    {% for key, value in filters.params(exclude=('q', 'brand', 'city', 'page')).items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+    <button class="btn btn-gold" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg> Rechercher</button>
+  </form>
+</section>
+<section class="container drive-brands" aria-label="Marques populaires">
+  <span>VOTRE MARQUE.<br>VOTRE HISTOIRE.</span>
+  {% for b in ['Dacia', 'Renault', 'Peugeot', 'Volkswagen', 'Hyundai', 'Toyota'] %}<a href="/annonces/?{{ filters.query_string(brand=b, page=1) }}#annonces" {% if filters.brand == b %}aria-current="true"{% endif %}>{{ b }}</a>{% endfor %}
+</section>
+<section class="container drive-results" id="annonces" aria-labelledby="results-title">
+  <div class="drive-results-head"><div><p class="section-kicker">LE PLAISIR DE CHOISIR</p><h2 id="results-title">{% if filters.q or filters.city or filters.active_count %}Votre sélection.{% else %}Votre prochain départ.{% endif %}</h2><p class="results-count"><strong>{{ total | num }}</strong> annonce{{ 's' if total != 1 }} disponible{{ 's' if total != 1 }}{% if filters.q %} pour « {{ filters.q }} »{% endif %}{% if filters.city %} à {{ filters.city }}{% endif %}</p></div><div class="result-tools"><form method="get" action="/annonces/#annonces" class="sort-form">{% for key, value in filters.params(exclude=('sort', 'page')).items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}<label><span class="sr-only">Trier les annonces</span><select name="sort" data-autosubmit>{% for key,label in SORTS.items() %}<option value="{{ key }}" {% if filters.sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label><noscript><button class="btn btn-ghost" type="submit">Trier</button></noscript></form><div class="view-switch" role="group" aria-label="Affichage des annonces"><button type="button" data-view="grid" aria-pressed="true" aria-label="Vue grille"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="5" height="5"/><rect x="12" y="3" width="5" height="5"/><rect x="3" y="12" width="5" height="5"/><rect x="12" y="12" width="5" height="5"/></svg></button><button type="button" data-view="list" aria-pressed="false" aria-label="Vue liste"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button></div></div></div>
+  <div class="drive-categories" aria-label="Catégories de véhicules"><a href="/annonces/?{{ filters.query_string(body_type='', page=1) }}#annonces" {% if not filters.body_type %}aria-current="true"{% endif %}>Tous les véhicules</a>{% for category in ['Citadine', 'Berline', 'SUV', '4x4', 'Utilitaire'] %}<a href="/annonces/?{{ filters.query_string(body_type=category, page=1) }}#annonces" {% if filters.body_type == category %}aria-current="true"{% endif %}>{{ category }}</a>{% endfor %}</div>
+  <div class="market-layout">
+    <aside class="market-sidebar">
+      <details class="market-filter" {% if filters.active_count %}open{% endif %}>
+        <summary><span>Affiner la recherche</span><span class="filter-count">{{ filters.active_count }}</span></summary>
+        <form method="get" action="/annonces/#annonces">
+          {% for key in ['q', 'brand', 'city', 'body_type', 'sort'] %}{% if filters[key] %}<input type="hidden" name="{{ key }}" value="{{ filters[key] }}">{% endif %}{% endfor %}
+          <fieldset><legend>Votre budget <span>MAD</span></legend><div class="filter-pair"><label><span class="sr-only">Prix minimum</span><input type="number" name="price_min" min="0" step="1000" value="{{ filters.price_min if filters.price_min is not none else '' }}" placeholder="Minimum"></label><label><span class="sr-only">Prix maximum</span><input type="number" name="price_max" min="0" step="1000" value="{{ filters.price_max if filters.price_max is not none else '' }}" placeholder="Maximum"></label></div></fieldset>
+          <fieldset><legend>Motorisation</legend><label><span class="sr-only">Carburant</span><select name="fuel"><option value="">Tous les carburants</option>{% for f in FUELS %}<option value="{{ f }}" {% if filters.fuel == f %}selected{% endif %}>{{ f }}</option>{% endfor %}</select></label><label><span class="sr-only">Boîte de vitesses</span><select name="gearbox"><option value="">Toutes les boîtes</option>{% for g in GEARBOXES %}<option value="{{ g }}" {% if filters.gearbox == g %}selected{% endif %}>{{ g }}</option>{% endfor %}</select></label></fieldset>
+          <fieldset><legend>Année du véhicule</legend><div class="filter-pair"><label><span class="sr-only">Année minimum</span><input type="number" name="year_min" min="1980" value="{{ filters.year_min or '' }}" placeholder="De"></label><label><span class="sr-only">Année maximum</span><input type="number" name="year_max" min="1980" value="{{ filters.year_max or '' }}" placeholder="À"></label></div></fieldset>
+          <fieldset><legend>Kilométrage maximum</legend><label><span class="sr-only">Kilométrage maximum en km</span><input type="number" name="km_max" min="0" step="5000" value="{{ filters.km_max if filters.km_max is not none else '' }}" placeholder="Ex. : 100 000 km"></label></fieldset>
+          <button type="submit" class="btn btn-gold btn-block">Voir les résultats</button><a class="reset-filters" href="/annonces/#annonces">Réinitialiser les filtres</a>
+        </form>
       </details>
-      <input type="hidden" name="sort" value="{{ filters.sort }}">
-    </form>
-    <div class="hero-bottom"><span><b>01</b> Explorez les annonces</span><span><b>02</b> Comparez les prix</span><span><b>03</b> Échangez avec le vendeur</span></div>
-  </div>
-</section>
-
-<section class="container results" id="annonces" aria-labelledby="results-title">
-  <div class="brand-shortcuts" aria-label="Rechercher par marque">
-    <span>Une marque en tête ?</span>
-    {% for b in ['Dacia', 'Renault', 'Peugeot', 'Volkswagen', 'Hyundai', 'Toyota'] %}
-    <a href="/?{{ filters.query_string(brand=b, page=1) }}#annonces" class="brand-chip{% if filters.brand == b %} is-active{% endif %}" {% if filters.brand == b %}aria-current="true"{% endif %}>{{ b }} <span aria-hidden="true">↗</span></a>
-    {% endfor %}
-  </div>
-  <div class="results-head">
-    <div><p class="section-kicker">LE PROCHAIN CHAPITRE</p><h2 id="results-title">{% if filters.q or filters.city or filters.active_count %}Votre sélection{% else %}Les dernières annonces{% endif %}</h2><p class="results-count"><strong>{{ total | num }}</strong> annonce{{ 's' if total != 1 }} pour trouver votre prochain départ{% if filters.q or filters.city or filters.active_count %} · <a href="/#annonces">Effacer les filtres</a>{% endif %}</p></div>
-    <form method="get" action="/" class="sort-form">
-      {% for key, value in filters.params(exclude=('sort', 'page')).items() %}
-        <input type="hidden" name="{{ key }}" value="{{ value }}">
-      {% endfor %}
-      <label>Trier :
-        <select name="sort" data-autosubmit>
-          {% for key, label in SORTS.items() %}<option value="{{ key }}" {% if filters.sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select>
-      </label>
-      <noscript><button type="submit" class="btn btn-ghost btn-sm">OK</button></noscript>
-    </form>
-  </div>
-
-  {% if listings %}
-    <div class="grid">
-      {% for l in listings %}{{ listing_card(l) }}{% endfor %}
+      <a class="sidebar-intelligence" href="/estimation"><span aria-hidden="true">✧</span><small>TAMAN INTELLIGENCE</small><h3>Le bon prix,<br>ça se prépare.</h3><p>Une estimation IA pour éclairer votre prochain choix.</p><strong>Estimer mon véhicule</strong></a>
+    </aside>
+    <div class="market-content">
+      {% if filters.q or filters.city or filters.active_count %}<div class="active-search"><span>Une sélection selon vos critères</span><a href="/annonces/#annonces">Tout effacer ×</a></div>{% endif %}
+      {% if listings %}<div class="grid drive-grid" data-listing-grid>{% for l in listings %}{{ listing_card(l) }}{% endfor %}</div>
+        {% if pages > 1 %}<nav class="pagination" aria-label="Pagination">{% if filters.page > 1 %}<a href="/annonces/?{{ filters.query_string(page=filters.page-1) }}#annonces" class="btn btn-ghost btn-sm">Précédent</a>{% endif %}<span>Page <b>{{ filters.page }}</b> sur {{ pages }}</span>{% if filters.page < pages %}<a href="/annonces/?{{ filters.query_string(page=filters.page+1) }}#annonces" class="btn btn-ghost btn-sm">Suivant</a>{% endif %}</nav>{% endif %}
+      {% else %}<div class="empty"><span class="empty-symbol" aria-hidden="true">⌕</span><h3>Aucun véhicule pour le moment.</h3><p>Élargissez votre budget ou essayez une autre marque.</p><a href="/annonces/#annonces" class="btn btn-gold">Voir toutes les annonces</a></div>{% endif %}
     </div>
-
-    {% if pages > 1 %}
-    <nav class="pagination" aria-label="Pagination">
-      {% if filters.page > 1 %}<a href="/?{{ filters.query_string(page=filters.page - 1) }}" class="btn btn-ghost btn-sm">← Précédent</a>{% endif %}
-      <span>Page {{ filters.page }} / {{ pages }}</span>
-      {% if filters.page < pages %}<a href="/?{{ filters.query_string(page=filters.page + 1) }}" class="btn btn-ghost btn-sm">Suivant →</a>{% endif %}
-    </nav>
-    {% endif %}
-  {% else %}
-    <div class="empty">
-      <p class="empty-title">Aucune annonce ne correspond à votre recherche.</p>
-      <p>Essayez d'élargir vos critères{% if not user %}, ou soyez le premier à publier{% endif %}.</p>
-      <a href="/annonces/nouvelle" class="btn btn-gold">+ Déposer une annonce</a>
-    </div>
-  {% endif %}
+  </div>
 </section>
-<section class="container">
-  <div class="sell-banner"><div><p class="section-kicker">ENVIE DE CHANGER ?</p><h2>Votre voiture a encore de belles routes à parcourir.</h2><p>Présentez-la à son prochain propriétaire, en quelques étapes.</p></div><a href="/annonces/nouvelle" class="btn btn-primary">Déposer mon annonce <span aria-hidden="true">↗</span></a></div>
-</section>
+<section class="container intelligence-section" aria-labelledby="intelligence-title"><div class="intelligence-art" aria-hidden="true"><div class="scan-ring"></div><img src="/static/img/vehicle-outline.svg" alt=""><span class="scan-label">TAMAN / INTELLIGENCE</span><span class="scan-caption">MARQUE · ANNÉE · KILOMÉTRAGE</span></div><div class="intelligence-copy"><p class="section-kicker">UNE LONGUEUR D’AVANCE</p><h2 id="intelligence-title">L’intuition, c’est bien.<br><em>Un prix éclairé, c’est mieux.</em></h2><p>Marque, modèle, kilométrage, année… Notre estimation s’appuie sur les caractéristiques de votre véhicule pour vous proposer un prix et une fourchette indicative.</p><a href="/estimation" class="btn btn-gold">Estimer ma voiture <span aria-hidden="true">✧</span></a><small>Une aide à la décision, sans remplacer l’examen du véhicule.</small></div></section>
+<section class="container drive-sell"><div><p class="section-kicker">PLACE À LA SUITE</p><h2>Votre voiture a une histoire.<br>Offrez-lui son prochain chapitre.</h2></div><a href="/annonces/nouvelle" class="btn btn-primary">Déposer mon annonce <span aria-hidden="true">＋</span></a></section>
 {% endblock %}

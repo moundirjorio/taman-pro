@@ -2,11 +2,45 @@
 (function () {
   "use strict";
 
+  // Marketplace view preference; the same server-rendered listings stay accessible.
+  var listingGrid = document.querySelector('[data-listing-grid]');
+  if (listingGrid) {
+    var setView = function (view) {
+      listingGrid.classList.toggle('is-list', view === 'list');
+      document.querySelectorAll('[data-view]').forEach(function (button) {
+        button.setAttribute('aria-pressed', String(button.dataset.view === view));
+      });
+    };
+    try { setView(localStorage.getItem('taman-listing-view') === 'list' ? 'list' : 'grid'); } catch (_) {}
+    document.querySelectorAll('[data-view]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        setView(button.dataset.view);
+        try { localStorage.setItem('taman-listing-view', button.dataset.view); } catch (_) {}
+      });
+    });
+  }
+
+  var filterDetails = document.querySelector('.market-filter');
+  if (filterDetails) {
+    var desktopFilters = window.matchMedia('(min-width: 961px)');
+    if (desktopFilters.matches) filterDetails.open = true;
+    desktopFilters.addEventListener('change', function (event) {
+      if (event.matches) filterDetails.open = true;
+    });
+  }
+
+  var menu = document.querySelector('.menu-toggle');
+  if (menu) menu.addEventListener('click', function () {
+    var open = menu.getAttribute('aria-expanded') !== 'true';
+    menu.setAttribute('aria-expanded', String(open));
+    document.getElementById('main-nav').classList.toggle('is-open', open);
+  });
+
   // Theme sombre / clair
   var root = document.documentElement;
   var toggle = document.querySelector(".theme-toggle");
   var preference = null;
-  try { preference = localStorage.getItem("taman-theme"); } catch (_) {}
+  try { preference = localStorage.getItem("taman-future-theme"); } catch (_) {}
   if (preference !== "light" && preference !== "dark") preference = null;
   var media = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
   var applyTheme = function (theme) {
@@ -19,10 +53,10 @@
     toggle.querySelector(".theme-label").textContent = isDark ? "Mode clair" : "Mode sombre";
   };
 
-  applyTheme(preference || (media && media.matches ? "dark" : "light"));
+  applyTheme(preference || "dark");
   if (media && media.addEventListener) {
     media.addEventListener("change", function (event) {
-      if (!preference) applyTheme(event.matches ? "dark" : "light");
+      if (!preference) applyTheme("dark");
     });
   }
 
@@ -30,7 +64,7 @@
     toggle.addEventListener("click", function () {
       var nextTheme = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
       preference = nextTheme;
-      try { localStorage.setItem("taman-theme", nextTheme); } catch (_) {}
+      try { localStorage.setItem("taman-future-theme", nextTheme); } catch (_) {}
       applyTheme(nextTheme);
     });
   }
@@ -109,6 +143,7 @@
     };
 
     estimateBtn.addEventListener("click", function () {
+      if (form.classList.contains('estimate-form') && !form.reportValidity()) return;
       var get = function (name) { var f = form.elements[name]; return f ? f.value.trim() : ""; };
       var missing = Object.keys(REQUIRED).filter(function (k) { return !get(k); });
       if (missing.length) {
@@ -165,7 +200,12 @@
             form.elements.price_mad.value = est.price_mad;
             form.elements.price_mad.focus();
           });
-          nodes.push(apply);
+          if (form.elements.price_mad) nodes.push(apply);
+          else {
+            var sell = el("a", "btn btn-gold btn-sm", "Mettre ma voiture en vente");
+            sell.href = "/annonces/nouvelle";
+            nodes.push(sell);
+          }
           show(nodes);
         })
         .catch(function (err) {
