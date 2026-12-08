@@ -14,8 +14,9 @@
       {{ input('mileage_km', 'Kilométrage (km)', {}, {}, type='number', min=0, max=1500000, placeholder='75000') }}
       {{ select('fuel', 'Carburant', FUELS, {}, {}) }}
       {{ select('gearbox', 'Boîte de vitesses', GEARBOXES, {}, {}) }}
+      {{ input('fiscal_power', 'Puissance fiscale (CV)', {}, {}, type='number', min=1, max=60, placeholder='6',
+               hint='Indiquée sur la carte grise.') }}
       {{ select('condition', 'État', CONDITIONS, {}, {}, required=false) }}
-      {{ select('city', 'Ville', CITIES, {}, {}, required=false) }}
     </div>
     <div class="estimator" data-estimator>
       <button class="btn btn-gold btn-block" type="button" data-estimate-btn>Estimer le prix</button>

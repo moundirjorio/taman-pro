@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from bson import ObjectId
 
-from .. import alerts
+from .. import alerts, billing, saved_searches
+from ..agent import instant as instant_emails
 from ..config import LISTINGS_PER_PAGE, MAX_PHOTOS
 from ..database import get_db
 from ..deps import get_current_user, get_owned_listing, object_id, require_user
@@ -46,6 +47,18 @@ class ListingWrapper:
     @property
     def cover(self):
         return self.photos[0] if self.photos else None
+
+    @property
+    def featured(self) -> bool:
+        """Boost en cours : l'annonce est en tête des résultats, avec le badge « En vedette »."""
+        until = getattr(self, "boosted_until", None)
+        return bool(until and until > billing.now())
+
+    @property
+    def pro_badge(self) -> str | None:
+        """Nom du garage si le vendeur a une offre Pro en cours (badge « Garage vérifié »)."""
+        until = getattr(self, "pro_until", None)
+        return (getattr(self, "pro_name", None) or "Garage") if until and until > billing.now() else None
 
     @property
     def price_drop_pct(self) -> int | None:
@@ -120,14 +133,27 @@ async def home(request: Request, db = Depends(get_db), _: User | None = Depends(
     return render(request, "listings/index.html", listings=listings, total=total,
                   filters=filters, pages=pages)
 
+async def _quota_error(request: Request, db, user: dict):
+    """Redirection vers « Mon offre » si la limite d'annonces en ligne est atteinte, sinon None."""
+    try:
+        await billing.check_quota(db, user)
+    except billing.BillingError as exc:
+        flash(request, str(exc), "error")
+        return RedirectResponse("/compte/offre", status_code=303)
+    return None
+
 @router.get("/nouvelle")
-def new_listing_page(request: Request, user: User = Depends(require_user)):
+async def new_listing_page(request: Request, db = Depends(get_db), user: User = Depends(require_user)):
+    if (blocked := await _quota_error(request, db, user)):
+        return blocked
     return _form_page(request, None, {"city": user["city"]}, {})
 
 @router.post("/nouvelle")
 async def create_listing(request: Request, db = Depends(get_db), user: User = Depends(require_user)):
     form = await request.form()
     check_csrf(request, form.get("csrf_token"))
+    if (blocked := await _quota_error(request, db, user)):
+        return blocked
     data, errors = validate_listing(form)
     uploads = uploaded_photos(form)
     if len(uploads) > MAX_PHOTOS:
@@ -144,6 +170,9 @@ async def create_listing(request: Request, db = Depends(get_db), user: User = De
         "created_at": utcnow(),
         "updated_at": utcnow(),
     }
+    owner_plan = billing.plan_of(user)
+    if owner_plan.pro:  # badge « Garage vérifié » sur la nouvelle annonce
+        listing_doc.update(pro_until=user["plan_until"], pro_name=user.get("business_name") or user["full_name"])
 
     result = await db.listings.insert_one(listing_doc)
     listing_id = result.inserted_id
@@ -154,6 +183,8 @@ async def create_listing(request: Request, db = Depends(get_db), user: User = De
         await db.listings.delete_one({"_id": listing_id})
         return _form_page(request, None, form_values(form), {"photos": str(exc)}, 422)
 
+    await saved_searches.notify_matches(db, {**listing_doc, "_id": listing_id})
+    instant_emails.trigger()
     flash(request, "Votre annonce est en ligne !")
     return RedirectResponse(f"/annonces/{str(listing_id)}", status_code=303)
 
@@ -169,6 +200,7 @@ async def listing_detail(listing_id: str, request: Request, db = Depends(get_db)
     is_bot = BOT_RE.search(request.headers.get("user-agent", "")) is not None
     if not is_owner and not is_bot and listing_id not in viewed:
         await db.listings.update_one({"_id": ObjectId(listing_id)}, {"$inc": {"views": 1}})
+        await billing.record_view(db, listing["_id"])  # vues par jour, pour les statistiques Pro
         request.session["viewed"] = (viewed + [listing_id])[-100:]
 
     similar_cursor = db.listings.find({
@@ -183,8 +215,10 @@ async def listing_detail(listing_id: str, request: Request, db = Depends(get_db)
     similar = [ListingWrapper(s) for s in similar_raw]
     watching = user is not None and not is_owner and await alerts.is_watching(db, user["_id"], listing["_id"])
 
+    boost_pending = is_owner and await db.orders.find_one(
+        {"listing_id": listing["_id"], "kind": "boost", "status": "pending"}) is not None
     return render(request, "listings/detail.html", listing=listing_obj, is_owner=is_owner, similar=similar,
-                  watching=watching)
+                  watching=watching, boost_pending=boost_pending)
 
 @router.get("/{listing_id}/modifier")
 async def edit_listing_page(listing_id: str, request: Request, db = Depends(get_db),
@@ -237,6 +271,9 @@ async def update_listing(listing_id: str, request: Request, db = Depends(get_db)
         changes["$unset"] = drop_unset
     await db.listings.update_one({"_id": ObjectId(listing_id)}, changes)
     await alerts.notify_price_change(db, {**listing, **data}, listing["price_mad"], data["price_mad"])
+    # Une baisse de prix ou une correction peut faire entrer l'annonce dans une recherche enregistrée
+    await saved_searches.notify_matches(db, {**listing, **data})
+    instant_emails.trigger()
 
     for p in current_photos:
         if p.get("position") in to_delete_ids:
@@ -255,8 +292,14 @@ async def change_status(listing_id: str, request: Request, db = Depends(get_db),
     status = form.get("status")
     if status not in ("active", "sold"):
         raise HTTPException(status_code=400, detail="Statut invalide.")
+    if status == "active" and listing.get("status") != "active":
+        if (blocked := await _quota_error(request, db, user)):
+            return blocked
 
     await db.listings.update_one({"_id": ObjectId(listing_id)}, {"$set": {"status": status}})
+    if status == "active":
+        await saved_searches.notify_matches(db, {**listing, "status": status})
+        instant_emails.trigger()
     flash(request, "Annonce marquée comme vendue." if status == "sold" else "Annonce remise en ligne.")
     back = "/mes-annonces" if form.get("back") == "list" else f"/annonces/{listing_id}"
     return RedirectResponse(back, status_code=303)

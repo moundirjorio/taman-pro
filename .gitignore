@@ -8,3 +8,5 @@ uploads/
 .env
 atlas-credentials.env
 orbital/
+email-credentials.env
+logs/

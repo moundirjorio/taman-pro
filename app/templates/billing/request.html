@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ plan.name }}{% endblock %}
+
+{% block content %}
+<div class="container narrow billing-page">
+  <a href="/offres" class="back-link">← Toutes les offres</a>
+  <form method="post" action="/offres/{{ plan.key }}" class="form panel">
+    <h1 class="page-title">{{ plan.name }}</h1>
+    <p class="plan-price"><strong>{{ plan.price | num }}</strong> MAD<span>/mois</span></p>
+    <ul class="plan-features">{% for feature in plan.features %}<li>{{ feature }}</li>{% endfor %}</ul>
+
+    {% if error %}<p class="flash flash-error" role="alert">{{ error }}</p>{% endif %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="field">
+      <label for="business_name">Nom du garage ou de la société</label>
+      <input id="business_name" name="business_name" value="{{ values.business_name }}" maxlength="80" required
+             placeholder="Ex. : Garage Atlas Auto">
+      <p class="hint">Affiché sur vos annonces avec le badge « Garage vérifié ».</p>
+    </div>
+
+    {% if trial %}
+    <label class="area-option">
+      <input type="checkbox" name="trial" data-trial-toggle {% if values.trial %}checked{% endif %}>
+      <span><strong>Essayer gratuitement pendant 1 mois</strong>
+        <small class="muted">Sans paiement. Ensuite, vous choisissez de vous abonner ou non.</small></span>
+    </label>
+    {% endif %}
+
+    <fieldset class="area-choice" data-payment {% if values.trial %}hidden{% endif %}>
+      <legend>Moyen de paiement</legend>
+      {% for key, label in methods.items() %}
+      <label class="area-option">
+        <input type="radio" name="method" value="{{ key }}" {% if values.method == key %}checked{% endif %}>
+        <span><strong>{{ label }}</strong></span>
+      </label>
+      {% endfor %}
+      <p class="hint">{{ payment_info }}</p>
+    </fieldset>
+
+    <div class="form-actions">
+      <a href="/offres" class="btn btn-ghost">Annuler</a>
+      <button type="submit" class="btn btn-gold">Envoyer ma demande</button>
+    </div>
+    <p class="muted small">Votre offre s'active dès validation par notre équipe, pour 30 jours. Sans engagement.</p>
+  </form>
+</div>
+<script>
+  // Essai gratuit : pas de moyen de paiement à choisir
+  document.querySelectorAll('[data-trial-toggle]').forEach(function (box) {
+    box.addEventListener('change', function () {
+      document.querySelector('[data-payment]').hidden = box.checked;
+    });
+  });
+</script>
+{% endblock %}

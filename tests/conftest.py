@@ -6,6 +6,7 @@ import uuid
 # Jamais la base Atlas : MongoDB local, base jetable (surcharger avec TEST_MONGODB_URL)
 os.environ["MONGODB_URL"] = os.getenv("TEST_MONGODB_URL", f"mongodb://localhost:27017/taman_test_{uuid.uuid4().hex[:8]}")
 os.environ["SECRET_KEY"] = "test-secret"
+os.environ["EMAIL_INSTANT"] = "0"  # jamais de vrai e-mail pendant les tests
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Admin{% endblock %}
+
+{% macro goal(label, value, target, week=None) -%}
+  {% set pct = [100, (value * 100 / target) | round | int] | min %}
+  <div class="kpi">
+    <span class="kpi-value">{{ value | num }}<small> / {{ target | num }}</small></span>
+    <span class="kpi-label">{{ label }}{% if week is not none %} · +{{ week }} en 7 j{% endif %}</span>
+    <div class="quota-bar{% if pct >= 100 %} is-done{% endif %}"><span style="width: {{ pct }}%"></span></div>
+  </div>
+{%- endmacro %}
+
+{% block content %}
+<div class="container billing-page">
+  <header class="billing-hero">
+    <p class="billing-kicker">ADMIN · TAMAN PRO</p>
+    <h1 class="page-title">Tableau de bord</h1>
+    <p class="muted">Objectifs de fin du mois 3 du plan de lancement, suivis chaque semaine.</p>
+  </header>
+
+  <div class="kpi-grid">
+    {{ goal("estimations réalisées", kpis.estimates, goals.estimates, kpis.estimates_week) }}
+    {{ goal("inscrits", kpis.users, goals.users, kpis.users_week) }}
+    {{ goal("annonces en ligne", kpis.listings, goals.listings, kpis.listings_week) }}
+    {{ goal("Pros payants", kpis.pros, goals.pros) }}
+  </div>
+  <div class="kpi-grid kpi-grid-small">
+    <div class="kpi"><span class="kpi-value">{{ kpis.revenue_month | mad }}</span><span class="kpi-label">encaissés ce mois-ci</span></div>
+    <div class="kpi"><span class="kpi-value">{{ kpis.trials }}</span><span class="kpi-label">garages en essai</span></div>
+    <div class="kpi"><span class="kpi-value">{{ kpis.boosts_live }}</span><span class="kpi-label">annonces en vedette</span></div>
+    <div class="kpi"><span class="kpi-value">{{ kpis.pending }}</span><span class="kpi-label">demandes en attente</span></div>
+  </div>
+
+  <section class="panel" id="demandes">
+    <h2>Demandes en attente</h2>
+    {% if pending %}
+    <ul class="order-list">
+      {% for o in pending %}
+      <li class="order order-pending admin-order">
+        <div>
+          <strong>{% if o.kind == 'plan' %}{{ plans[o.plan].name }}{% if o.trial %} · essai 1 mois{% endif %}{% else %}Boost · <a href="/annonces/{{ o.listing_id }}">{{ o.listing_title }}</a>{% endif %}</strong>
+          — {{ o.amount_mad | mad if o.amount_mad else 'gratuit' }}
+          <p class="muted small">{{ o.business_name or o.user.full_name }} · {{ o.user.email }} · {{ o.user.phone }}{% if o.method %} · {{ methods[o.method] }}{% endif %} · {{ o.created_at | timeago }}</p>
+        </div>
+        <form method="post" action="/admin/demandes/{{ o._id }}/valider" class="admin-validate">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {% if o.amount_mad %}<input name="reference" placeholder="Réf. du paiement" maxlength="80" aria-label="Référence du paiement">{% endif %}
+          <button class="btn btn-primary btn-sm">{{ 'Paiement reçu : activer' if o.amount_mad else 'Activer l\'essai' }}</button>
+        </form>
+        <form method="post" action="/admin/demandes/{{ o._id }}/refuser" data-confirm="Refuser cette demande ?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="link-button small">Refuser</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+      <p class="muted">Aucune demande en attente.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>Abonnés Pro</h2>
+    {% if subscribers %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Garage</th><th>Contact</th><th>Offre</th><th>Jusqu'au</th><th></th></tr></thead>
+        <tbody>
+          {% for s in subscribers %}
+          {% set live = s.plan_until and s.plan_until > now %}
+          <tr{% if not live %} class="is-sold"{% endif %}>
+            <td><strong>{{ s.business_name or s.full_name }}</strong></td>
+            <td class="small">{{ s.email }}<br>{{ s.phone }} · {{ s.city }}</td>
+            <td>{{ plans[s.plan].name }}{% if live and not s.plan_paid %} <span class="muted">(essai)</span>{% endif %}</td>
+            <td>{{ s.plan_until.strftime('%d/%m/%Y') if s.plan_until }}{% if not live %} <span class="muted">· terminée</span>{% endif %}</td>
+            <td class="admin-actions">
+              <form method="post" action="/admin/abonnes/{{ s._id }}/prolonger">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="link-button small">+30 jours</button>
+              </form>
+              {% if live %}
+              <form method="post" action="/admin/abonnes/{{ s._id }}/arreter" data-confirm="Arrêter l'offre de {{ s.business_name or s.full_name }} maintenant ?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="link-button small danger">Arrêter</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p class="muted">Aucun abonné pour l'instant.</p>
+    {% endif %}
+  </section>
+
+  {% if closed %}
+  <section class="panel">
+    <h2>Dernières demandes traitées</h2>
+    <ul class="order-list">
+      {% for o in closed %}
+      <li class="order order-{{ o.status }}">
+        <div>
+          <strong>{% if o.kind == 'plan' %}{{ plans[o.plan].name }}{% if o.trial %} · essai{% endif %}{% else %}Boost · {{ o.listing_title }}{% endif %}</strong>
+          — {{ o.amount_mad | mad if o.amount_mad else 'gratuit' }}
+          <p class="muted small">{{ o.business_name or o.user.full_name }} · {{ {'paid': 'validée', 'refused': 'refusée', 'cancelled': 'annulée par le client'}[o.status] }}{% if o.closed_at %} {{ o.closed_at | timeago }}{% endif %}{% if o.reference %} · réf. {{ o.reference }}{% endif %}</p>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

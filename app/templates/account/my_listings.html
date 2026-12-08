@@ -17,6 +17,11 @@
     </header>
 
     {% set total_listings = stats.active + stats.sold %}
+    <p class="quota-note">
+      Offre <strong>{{ plan.name }}</strong>{% if plan.pro %} <span class="pro-badge">✓ Garage vérifié</span>{% endif %} ·
+      {% if plan.max_active %}<strong>{{ stats.active }} / {{ plan.max_active }}</strong> annonces en ligne{% else %}annonces illimitées{% endif %}
+      · <a href="/compte/offre">Mon offre</a>{% if plan.pro %} · <a href="/pro/statistiques">Statistiques</a>{% else %} · <a href="/offres">Passer Pro</a>{% endif %}
+    </p>
     <div class="stats sl-stats">
       <div class="stat sl-stat">
         <span class="sl-stat-icon" aria-hidden="true">◉</span>
@@ -61,6 +66,7 @@
           <img src="{{ l.cover.url if l.cover else '/static/img/no-photo.svg' }}" alt="" loading="lazy" {% if not l.cover %}class="placeholder"{% endif %}>
           <span class="sl-badge status status-{{ l.status }}">{{ 'En ligne' if l.status == 'active' else 'Vendue' }}</span>
           <span class="sl-views" title="Nombre de vues"><span aria-hidden="true">◎</span> {{ l.views }}</span>
+          {% if l.featured and l.status == 'active' %}<span class="featured-pill sl-featured">🚀 En vedette</span>{% endif %}
         </a>
         <div class="my-info sl-body">
           <p class="sl-meta">{{ l.brand }}{% if l.year %} · {{ l.year }}{% endif %}{% if l.city %} · {{ l.city }}{% endif %}</p>
@@ -73,6 +79,13 @@
         </div>
         <div class="my-actions sl-actions">
           <a href="/annonces/{{ l.id }}/modifier" class="sl-action"><span aria-hidden="true">✎</span> Modifier</a>
+          {% if l.status == 'active' %}
+            {% if l.id in pending_boosts %}
+              <a href="/compte/offre" class="sl-action" title="En attente de paiement"><span aria-hidden="true">🚀</span> Boost demandé</a>
+            {% else %}
+              <a href="/annonces/{{ l.id }}/booster" class="sl-action"><span aria-hidden="true">🚀</span> {{ 'Prolonger' if l.featured else 'Booster' }}</a>
+            {% endif %}
+          {% endif %}
           <form method="post" action="/annonces/{{ l.id }}/statut">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="back" value="list">

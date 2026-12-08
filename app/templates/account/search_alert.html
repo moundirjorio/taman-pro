@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Créer une alerte de recherche{% endblock %}
+
+{% block content %}
+<div class="container narrow search-alert-page">
+  <a href="/annonces/?{{ filters.query_string(page=1) }}#annonces" class="back-link">← Retour à la recherche</a>
+  <form method="post" action="/alertes/recherche" class="form panel">
+    <h1 class="page-title">🔔 Être prévenu(e) des nouvelles voitures</h1>
+    <p class="muted">Dès qu'une voiture correspondant à cette recherche est publiée, ou qu'une voiture proche
+      (un peu au-dessus du budget, un an d'écart…) apparaît, vous recevez une alerte. L'alerte dure 30 jours,
+      renouvelable en un clic.</p>
+
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% for key, value in filters.params(exclude=('sort', 'page')).items() %}
+      <input type="hidden" name="{{ key }}" value="{{ value }}">
+    {% endfor %}
+
+    <fieldset class="area-choice">
+      <legend>Où chercher ?</legend>
+      {% for area, title in areas.items() %}
+        {% if area == 'all' or ref_city %}
+        {% if area != 'region' or region %}
+        <label class="area-option">
+          <input type="radio" name="area" value="{{ area }}" {% if area == default_area %}checked{% endif %}>
+          <span>
+            <strong>{{ title }}{% if area == 'city' %} : {{ ref_city }}{% elif area == 'region' %} : {{ region }}{% endif %}</strong>
+            <small class="muted">{{ labels[area] }}</small>
+          </span>
+        </label>
+        {% endif %}
+        {% endif %}
+      {% endfor %}
+    </fieldset>
+
+    <div class="form-actions">
+      <a href="/annonces/?{{ filters.query_string(page=1) }}#annonces" class="btn btn-ghost">Annuler</a>
+      <button type="submit" class="btn btn-gold">Créer l'alerte</button>
+    </div>
+    <p class="muted small">Vous retrouverez vos alertes dans « Alertes ». Pour les recevoir aussi par e-mail,
+      activez l'option dans <a href="/compte#alertes-email">Mon compte</a>.</p>
+  </form>
+</div>
+{% endblock %}

@@ -7,6 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from ..constants import BODY_TYPES, COLORS, CONDITIONS, EQUIPMENT, FUELS, GEARBOXES, MIN_YEAR, ORIGINS
+from .. import billing
 from ..database import get_db
 from ..deps import object_id
 from ..search import parse_filters, search_listings
@@ -129,7 +130,7 @@ class EstimateOut(BaseModel):
 
 
 @router.post("/estimate", response_model=EstimateOut)
-async def estimate_price(car: EstimateIn):
+async def estimate_price(car: EstimateIn, db=Depends(get_db)):
     """Estimation du prix du marché (MAD) à partir des caractéristiques du véhicule."""
     from ..pricing.estimator import EstimatorUnavailable, UnknownBrand, estimate
     try:
@@ -138,4 +139,5 @@ async def estimate_price(car: EstimateIn):
         raise HTTPException(status_code=503, detail=str(exc))
     except UnknownBrand as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    await billing.record_event(db, "estimate")  # indicateur du plan de lancement : estimations réalisées
     return EstimateOut(**vars(result))

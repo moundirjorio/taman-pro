@@ -1,0 +1,29 @@
+Bonjour {{ first_name }},
+{% if found %}
+
+NOUVELLES VOITURES POUR VOS RECHERCHES
+{% for n in found %}
+- {{ n.listing_title }} : {{ n.price | mad }}, {{ n.city }}{% if n.year %}, {{ n.year }}{% endif %}{% if n.mileage_km %}, {{ n.mileage_km | num }} km{% endif %}
+  {% if n.match == 'exact' %}Correspond à votre recherche « {{ n.search_label }} »{% else %}Proche de votre recherche « {{ n.search_label }} » : {{ n.differences | join(' ; ') }}{% endif %}
+  {{ site_url }}/annonces/{{ n.listing_id }}
+{% endfor %}
+{% endif %}
+{% if price_changes %}
+
+PRIX MODIFIÉS SUR LES ANNONCES QUE VOUS SUIVEZ
+{% for n in price_changes %}
+- {{ n.listing_title }} : {{ n.old_price | mad }} -> {{ n.new_price | mad }}
+  {{ site_url }}/annonces/{{ n.listing_id }}
+{% endfor %}
+{% endif %}
+{% if market %}
+
+CONSEILS DE PRIX POUR VOS ANNONCES
+{% for n in market %}
+- {{ n.listing_title }} : votre prix {{ n.price | mad }}, marché ≈ {{ n.fair_price | mad }} ({{ (n.gap * 100) | round | int }} %)
+  Ajuster : {{ site_url }}/annonces/{{ n.listing_id }}/modifier?prix={{ n.fair_price }}
+{% endfor %}
+{% endif %}
+
+Toutes vos alertes : {{ site_url }}/alertes
+Ne plus recevoir ces e-mails : {{ unsubscribe_url }}

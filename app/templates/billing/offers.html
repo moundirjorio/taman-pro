@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Offres et tarifs{% endblock %}
+
+{% block content %}
+<div class="container billing-page">
+  <header class="billing-hero">
+    <p class="billing-kicker">OFFRES ET TARIFS</p>
+    <h1 class="page-title">Gratuit pour les particuliers. Plus visible pour les pros.</h1>
+    <p class="muted">Publiez et estimez gratuitement. Garages et revendeurs : un compte Pro pour plus d'annonces,
+      un badge « Garage vérifié » et des statistiques.</p>
+  </header>
+
+  <div class="plan-grid">
+    {% for key, plan in plans.items() %}
+    <article class="plan-card{% if key == 'essentiel' %} is-featured{% endif %}{% if current.key == key and user %} is-current{% endif %}">
+      {% if key == 'essentiel' %}<span class="plan-ribbon">Le plus choisi</span>{% endif %}
+      <h2>{{ plan.name }}</h2>
+      <p class="muted small">{{ plan.audience }}</p>
+      <p class="plan-price">
+        {% if plan.price %}<strong>{{ plan.price | num }}</strong> MAD<span>/mois</span>{% else %}<strong>Gratuit</strong>{% endif %}
+      </p>
+      <ul class="plan-features">
+        {% for feature in plan.features %}<li>{{ feature }}</li>{% endfor %}
+      </ul>
+      {% if user and current.key == key %}
+        <a href="/compte/offre" class="btn btn-ghost btn-block">Votre offre actuelle</a>
+      {% elif key == 'free' %}
+        <a href="/annonces/nouvelle" class="btn btn-ghost btn-block">Déposer une annonce</a>
+      {% else %}
+        {% if key == 'essentiel' and (trial or not user) %}
+          <a href="/offres/essentiel?essai=1" class="btn btn-gold btn-block">Essayer 1 mois gratuitement</a>
+          <a href="/offres/essentiel" class="plan-secondary">ou s'abonner directement</a>
+        {% else %}
+          <a href="/offres/{{ key }}" class="btn {{ 'btn-gold' if key == 'plus' else 'btn-primary' }} btn-block">Choisir {{ plan.name }}</a>
+        {% endif %}
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+
+  <section class="boost-band panel">
+    <div>
+      <h2>🚀 Boost « En tête de liste »</h2>
+      <p class="muted">Pressé de vendre ? Votre annonce passe en tête des résultats avec le badge « En vedette »
+        pendant {{ boost_days }} jours. Pour tous, particuliers comme pros.</p>
+    </div>
+    <p class="plan-price"><strong>{{ boost_price }}</strong> MAD<span>/{{ boost_days }} jours</span></p>
+    <a href="/mes-annonces" class="btn btn-primary">Booster une annonce</a>
+  </section>
+
+  <section class="billing-faq">
+    <h2>Comment ça marche ?</h2>
+    <ol>
+      <li><strong>Choisissez votre offre</strong> : vous indiquez le nom de votre garage et votre moyen de paiement.</li>
+      <li><strong>Réglez</strong> par virement, CashPlus / Wafacash ou en espèces lors d'un rendez-vous.</li>
+      <li><strong>Votre offre s'active</strong> dès que notre équipe reçoit le paiement, pour 30 jours renouvelables.
+        Sans engagement : sans renouvellement, le compte redevient gratuit et vos annonces restent en ligne.</li>
+    </ol>
+  </section>
+</div>
+{% endblock %}

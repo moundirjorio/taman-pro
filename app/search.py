@@ -1,7 +1,9 @@
 import re
+import time
 from dataclasses import asdict, dataclass
 from urllib.parse import urlencode
 
+from . import billing
 from .config import LISTINGS_PER_PAGE
 from .constants import SORTS
 
@@ -67,7 +69,14 @@ def parse_filters(params) -> Filters:
         page=max(_int(params.get("page")) or 1, 1),
     )
 
+_boosts_checked = 0.0
+
+
 async def search_listings(db, f: Filters, per_page: int = LISTINGS_PER_PAGE) -> tuple[list, int]:
+    global _boosts_checked
+    if time.monotonic() - _boosts_checked > 60:  # Boosts terminés : retirés de la tête de liste
+        _boosts_checked = time.monotonic()
+        await billing.expire_boosts(db)
     query = {"status": "active"}
 
     if f.q:
@@ -106,7 +115,7 @@ async def search_listings(db, f: Filters, per_page: int = LISTINGS_PER_PAGE) -> 
     f.page = min(f.page, max(1, (total + per_page - 1) // per_page))
 
     cursor = db.listings.find(query)\
-        .sort(ORDERINGS[f.sort])\
+        .sort([("boosted_until", -1)] + ORDERINGS[f.sort])\
         .skip((f.page - 1) * per_page)\
         .limit(per_page)
 

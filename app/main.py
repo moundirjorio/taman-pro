@@ -12,10 +12,13 @@ from .config import BASE_DIR, HTTPS_ONLY, SECRET_KEY, SESSION_MAX_AGE
 from bson import ObjectId
 from .database import connect_to_mongo, close_mongo_connection, get_db
 from .alerts import ensure_indexes
+from . import billing, saved_searches
+from .agent import instant as instant_emails
 from .deps import LoginRequired, get_current_user
 from .photos import load_photo
 
 from .routers import account, alerts, api, auth, listings
+from .routers import billing as billing_pages
 from .templating import flash, render
 
 
@@ -23,7 +26,11 @@ from .templating import flash, render
 async def lifespan(app: FastAPI):
     await connect_to_mongo()
     await ensure_indexes(get_db())
+    await saved_searches.ensure_indexes(get_db())
+    await billing.ensure_indexes(get_db())
+    instant_emails.start()  # e-mails d'alerte envoyés dès leur création
     yield
+    await instant_emails.stop()
     await close_mongo_connection()
 
 
@@ -40,9 +47,17 @@ app.mount("/static", StaticFiles(directory=BASE_DIR / "app" / "static"), name="s
 
 app.include_router(auth.router)
 app.include_router(alerts.router)
+app.include_router(billing_pages.router)
 app.include_router(listings.router, prefix="/annonces")
 app.include_router(account.router)
 app.include_router(api.router)
+
+
+@app.get("/sante", include_in_schema=False)
+async def health():
+    """Contrôle de l'hébergeur : le site répond et la base aussi."""
+    await get_db().command("ping")
+    return {"ok": True}
 
 
 @app.get("/estimation")
