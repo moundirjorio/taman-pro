@@ -1,6 +1,7 @@
 from fastapi import Depends, HTTPException, Request
 from bson import ObjectId
 
+from .alerts import unread_count
 from .database import get_db
 
 
@@ -21,6 +22,7 @@ async def get_current_user(request: Request, db=Depends(get_db)) -> dict | None:
             if user is None:
                 request.session.pop("user_id", None)
     request.state.user = user
+    request.state.unread_alerts = await unread_count(db, user["_id"]) if user else 0
     return user
 
 

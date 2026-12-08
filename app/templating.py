@@ -62,6 +62,7 @@ def render(request: Request, name: str, status_code: int = 200, **context):
         name,
         {
             "user": getattr(request.state, "user", None),
+            "unread_alerts": getattr(request.state, "unread_alerts", 0),
             "csrf_token": get_csrf_token(request),
             "flashes": request.session.pop("flashes", []),
             **context,

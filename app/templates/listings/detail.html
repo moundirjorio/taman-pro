@@ -58,8 +58,48 @@
       <div class="panel sticky">
         <h1 class="detail-title">{{ listing.title }}</h1>
         <div class="detail-price">{{ listing.price_mad | mad }}</div>
+        {% set history = listing.price_history if listing.price_history is defined else [] %}
+        {% if history %}
+          {% set previous = history[-1].price %}
+          {% if listing.price_mad < previous %}
+            <p class="price-change price-down">↓ Prix baissé de {{ (previous - listing.price_mad) | mad }} <span class="muted">(était {{ previous | mad }})</span></p>
+          {% elif listing.price_mad > previous %}
+            <p class="price-change price-up">↑ Prix augmenté de {{ (listing.price_mad - previous) | mad }} <span class="muted">(était {{ previous | mad }})</span></p>
+          {% endif %}
+        {% endif %}
         <p class="muted">{{ listing.city }} · publiée {{ listing.created_at | timeago }} · {{ listing.views }} vue{{ 's' if listing.views != 1 }}</p>
 
+        {% if not is_owner and listing.status == 'active' %}
+          {% if user %}
+            <form method="post" action="/annonces/{{ listing.id }}/suivre" class="watch-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              {% if watching %}
+                <button class="btn btn-ghost btn-block watch-btn is-watching" aria-pressed="true">🔔 Prix suivi · ne plus suivre</button>
+              {% else %}
+                <button class="btn btn-ghost btn-block watch-btn" aria-pressed="false">🔔 Suivre le prix</button>
+              {% endif %}
+            </form>
+          {% else %}
+            <a href="/login?next=/annonces/{{ listing.id }}" class="btn btn-ghost btn-block watch-btn">🔔 Se connecter pour suivre le prix</a>
+          {% endif %}
+        {% endif %}
+
+        {% if is_owner and listing.market_check is defined and listing.status == 'active' %}
+          {% set mc = listing.market_check %}
+          {% set gap = listing.price_mad / mc.fair_price - 1 %}
+          {% set pct = (gap * 100) | abs | round | int %}
+          <div class="market-box">
+            <p><strong>📊 Prix du marché : ≈ {{ mc.fair_price | mad }}</strong></p>
+            <p class="muted small">Habituellement entre {{ mc.low | mad }} et {{ mc.high | mad }}
+              ({{ mc.comparables ~ ' annonces comparables' if mc.method == 'comparables' else 'estimation corrigée par le marché' }}, {{ mc.checked_at | timeago }}).</p>
+            {% if pct < 3 %}
+              <p>Votre prix est dans le marché.</p>
+            {% else %}
+              <p>Votre prix est <strong class="{{ 'price-up' if gap > 0 else 'price-down' }}">{{ pct }} % {{ 'au-dessus' if gap > 0 else 'en dessous' }}</strong> du marché.</p>
+              {% if pct >= 10 %}<a href="/annonces/{{ listing.id }}/modifier?prix={{ mc.fair_price }}" class="small">Ajuster à {{ mc.fair_price | mad }} →</a>{% endif %}
+            {% endif %}
+          </div>
+        {% endif %}
         {% if is_owner %}
           <div class="owner-actions">
             <a href="/annonces/{{ listing.id }}/modifier" class="btn btn-primary btn-block">Modifier l'annonce</a>
