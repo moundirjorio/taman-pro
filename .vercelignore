@@ -1,0 +1,17 @@
+# Fichiers inutiles au site en ligne : la fonction Python Vercel est limitée à 500 Mo
+scrap/
+scripts/
+tests/
+pricing_lightgbm_backup/
+pricing_mlp_backup/
+pricing_xgboost_backup/
+*.pdf
+*.cmd
+*.ps1
+*.env
+render.yaml
+requirements-dev.txt
+.github/
+logs/
+uploads/
+.venv/

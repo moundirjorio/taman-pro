@@ -9,7 +9,7 @@ rem   definir-admin.cmd --liste                    liste les admins
 if "%~1"=="" (
   set /p EMAIL=Adresse e-mail du compte a rendre admin : 
 ) else (
-  set EMAIL= moundirjorio24@gmail.com
+  set "EMAIL="
 )
 if defined EMAIL (
   ".venv\Scripts\python.exe" -m app.make_admin "%EMAIL%"

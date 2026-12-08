@@ -189,4 +189,58 @@
       updateProgress();
     });
   }
+
+  // ---------- Photos allégées avant l'envoi ----------
+  // L'hébergeur (Vercel) refuse les envois de plus de 4,5 Mo : chaque photo est réduite à 1280 px
+  // et recompressée en JPEG (environ 200 Ko). Sans JavaScript, les photos partent telles quelles.
+  var MAX_SIDE = 1280;
+  var shrinking = null;
+  var shrinkPhoto = function (file) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 250 * 1024) return Promise.resolve(file);
+    return new Promise(function (resolve) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+        var ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fff";  // fond blanc pour les PNG transparents
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(function (blob) {
+          if (!blob || blob.size >= file.size) return resolve(file);
+          var name = file.name.replace(/\.[^.]+$/, "") + ".jpg";
+          resolve(new File([blob], name, { type: "image/jpeg", lastModified: Date.now() }));
+        }, "image/jpeg", 0.8);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  };
+  if (photoInput && window.DataTransfer && window.File) {
+    photoInput.addEventListener("change", function () {
+      if (photoInput.dataset.shrunk === "1") { photoInput.dataset.shrunk = ""; return; }
+      var files = Array.prototype.slice.call(photoInput.files);
+      if (!files.length) return;
+      shrinking = Promise.all(files.map(shrinkPhoto)).then(function (out) {
+        var dt = new DataTransfer();
+        out.forEach(function (f) { dt.items.add(f); });
+        photoInput.dataset.shrunk = "1";
+        photoInput.files = dt.files;
+        photoInput.dispatchEvent(new Event("change", { bubbles: true }));
+      }).catch(function () {}).then(function () { shrinking = null; });
+    });
+    // Envoi demandé pendant la compression : on attend qu'elle se termine
+    form.addEventListener("submit", function (e) {
+      if (!shrinking) return;
+      e.preventDefault();
+      var submitter = e.submitter;
+      shrinking.then(function () {
+        if (form.requestSubmit) form.requestSubmit(submitter || undefined); else form.submit();
+      });
+    });
+  }
 })();
