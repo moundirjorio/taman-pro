@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ subject }}</title></head>
+<body style="margin:0;padding:0;background:#f2f4f7;font-family:Arial,Helvetica,sans-serif;color:#14213d;">
+<div style="max-width:560px;margin:0 auto;padding:24px 16px;">
+  <p style="margin:0 0 16px;font-size:20px;font-weight:bold;letter-spacing:.5px;">TAMAN<span style="color:#16a085;">PRO</span></p>
+  <div style="background:#ffffff;border-radius:12px;padding:24px;border:1px solid #e3e7ee;">
+    <p style="margin:0 0 16px;font-size:16px;">Bonjour {{ first_name }},</p>
+
+    {% if found %}
+    <h2 style="font-size:17px;margin:0 0 12px;">🚗 Nouvelles voitures pour vos recherches</h2>
+    {% for n in found %}
+    <div style="border:1px solid #e3e7ee;border-radius:10px;padding:14px;margin:0 0 10px;">
+      <a href="{{ site_url }}/annonces/{{ n.listing_id }}" style="font-size:16px;font-weight:bold;color:#14213d;text-decoration:none;">{{ n.listing_title }}</a>
+      <p style="margin:6px 0;font-size:15px;"><strong>{{ n.price | mad }}</strong> · {{ n.city }}{% if n.year %} · {{ n.year }}{% endif %}{% if n.mileage_km %} · {{ n.mileage_km | num }} km{% endif %}</p>
+      {% if n.match == 'exact' %}
+      <p style="margin:0;font-size:13px;color:#16a085;">✓ Correspond à votre recherche « {{ n.search_label }} »</p>
+      {% else %}
+      <p style="margin:0;font-size:13px;color:#5b6475;">Proche de votre recherche « {{ n.search_label }} » : {{ n.differences | join(' ; ') }}</p>
+      {% endif %}
+      <p style="margin:10px 0 0;"><a href="{{ site_url }}/annonces/{{ n.listing_id }}" style="display:inline-block;background:#16a085;color:#ffffff;text-decoration:none;padding:8px 14px;border-radius:6px;font-size:14px;">Voir l'annonce</a></p>
+    </div>
+    {% endfor %}
+    <p style="margin:0 0 20px;font-size:13px;color:#5b6475;">Les bonnes affaires partent vite : contactez le vendeur sans tarder.</p>
+    {% endif %}
+
+    {% if price_changes %}
+    <h2 style="font-size:17px;margin:0 0 12px;">🔔 Prix modifiés sur les annonces que vous suivez</h2>
+    {% for n in price_changes %}
+    {% set down = n.new_price < n.old_price %}
+    <p style="margin:0 0 10px;font-size:15px;">
+      <a href="{{ site_url }}/annonces/{{ n.listing_id }}" style="color:#14213d;font-weight:bold;">{{ n.listing_title }}</a><br>
+      <s style="color:#8a93a5;">{{ n.old_price | mad }}</s> → <strong style="color:{{ '#16a085' if down else '#c0392b' }};">{{ n.new_price | mad }}</strong>
+    </p>
+    {% endfor %}
+    {% endif %}
+
+    {% if market %}
+    <h2 style="font-size:17px;margin:20px 0 12px;">📊 Conseils de prix pour vos annonces</h2>
+    {% for n in market %}
+    {% set above = n.gap > 0 %}
+    <div style="border:1px solid #e3e7ee;border-radius:10px;padding:14px;margin:0 0 10px;">
+      <a href="{{ site_url }}/annonces/{{ n.listing_id }}" style="font-weight:bold;color:#14213d;">{{ n.listing_title }}</a>
+      {% if n.trend is not none %}
+      <p style="margin:6px 0;font-size:14px;">Le marché des {{ n.trend_label }} a {{ 'baissé' if n.trend < 0 else 'augmenté' }} de {{ (n.trend * 100) | abs | round | int }} % en 30 jours.</p>
+      {% endif %}
+      <p style="margin:6px 0;font-size:14px;">Votre prix, <strong>{{ n.price | mad }}</strong>, est {{ (n.gap * 100) | abs | round | int }} % {{ 'au-dessus' if above else 'en dessous' }} du marché (≈ {{ n.fair_price | mad }}).</p>
+      <p style="margin:10px 0 0;"><a href="{{ site_url }}/annonces/{{ n.listing_id }}/modifier?prix={{ n.fair_price }}" style="display:inline-block;background:#16a085;color:#ffffff;text-decoration:none;padding:8px 14px;border-radius:6px;font-size:14px;">Ajuster à {{ n.fair_price | mad }}</a></p>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <p style="margin:20px 0 0;font-size:14px;"><a href="{{ site_url }}/alertes" style="color:#16a085;">Voir toutes mes alertes</a></p>
+  </div>
+  <p style="margin:16px 0 0;font-size:12px;color:#8a93a5;line-height:1.5;">
+    Vous recevez cet e-mail car vous avez activé les alertes par e-mail sur Taman Pro.<br>
+    <a href="{{ unsubscribe_url }}" style="color:#8a93a5;">Ne plus recevoir ces e-mails</a> ·
+    <a href="{{ site_url }}/alertes" style="color:#8a93a5;">Gérer mes recherches</a>
+  </p>
+</div>
+</body>
+</html>

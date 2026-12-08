@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Statistiques Pro{% endblock %}
+
+{% block content %}
+<div class="container billing-page">
+  <header class="billing-hero">
+    <p class="billing-kicker">ESPACE PRO · {{ plan.name | upper }}</p>
+    <h1 class="page-title">Statistiques{% if user.business_name %} · {{ user.business_name }}{% endif %}</h1>
+  </header>
+
+  <div class="kpi-grid">
+    <div class="kpi"><span class="kpi-value">{{ totals.active }}</span><span class="kpi-label">annonces en ligne</span></div>
+    <div class="kpi"><span class="kpi-value">{{ totals.week | num }}</span><span class="kpi-label">vues ces 7 derniers jours</span></div>
+    <div class="kpi"><span class="kpi-value">{{ totals.month | num }}</span><span class="kpi-label">vues ces 30 derniers jours</span></div>
+    <div class="kpi"><span class="kpi-value">{{ totals.views | num }}</span><span class="kpi-label">vues depuis la publication</span></div>
+  </div>
+
+  <section class="panel">
+    <h2>Vues par jour, sur 14 jours</h2>
+    <div class="view-chart" role="img" aria-label="Vues par jour sur les 14 derniers jours">
+      {% for day, n in daily %}
+        <div class="view-bar" title="{{ day[8:10] }}/{{ day[5:7] }} : {{ n }} vue{{ 's' if n != 1 }}">
+          <span class="view-bar-n">{{ n if n else '' }}</span>
+          <span class="view-bar-fill" style="height: {{ (n * 100 / peak) | round | int }}%"></span>
+          <span class="view-bar-day">{{ day[8:10] }}/{{ day[5:7] }}</span>
+        </div>
+      {% endfor %}
+    </div>
+    <p class="small muted">Les vues sont comptées depuis l'activation des statistiques ; les robots et vos propres visites ne comptent pas.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Vues par annonce</h2>
+    {% if listings %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Annonce</th><th>Prix</th><th>7 jours</th><th>30 jours</th><th>Total</th><th>En ligne depuis</th></tr></thead>
+        <tbody>
+          {% for l in listings %}
+          <tr{% if l.status == 'sold' %} class="is-sold"{% endif %}>
+            <td><a href="/annonces/{{ l._id }}">{{ l.title }}</a>{% if l.status == 'sold' %} <span class="muted">· vendue</span>{% endif %}{% if l.boosted_until and l.boosted_until > now %} <span class="featured-pill">En vedette</span>{% endif %}</td>
+            <td>{{ l.price_mad | mad }}</td>
+            <td>{{ week.get(l._id, 0) }}</td>
+            <td>{{ month.get(l._id, 0) }}</td>
+            <td>{{ l.views or 0 }}</td>
+            <td>{{ l.created_at | timeago }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p class="muted">Aucune annonce. <a href="/annonces/nouvelle">Publier une annonce</a></p>
+    {% endif %}
+  </section>
+
+  {% if plan.stock_report %}
+  <section class="panel">
+    <h2>Rapport de prix du stock</h2>
+    <p class="muted">Le prix de chaque voiture en ligne, comparé à l'estimation de notre modèle d'IA (entraîné sur environ 64 000 annonces marocaines).</p>
+    {% if report is none %}
+      <p class="notice">Le modèle de prix est indisponible pour le moment.</p>
+    {% elif report %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Annonce</th><th>Votre prix</th><th>Estimation</th><th>Fourchette</th><th>Écart</th><th>Verdict</th></tr></thead>
+        <tbody>
+          {% for row in report %}
+          <tr>
+            <td><a href="/annonces/{{ row.listing._id }}">{{ row.listing.title }}</a></td>
+            <td>{{ row.listing.price_mad | mad }}</td>
+            {% if row.estimate %}
+              <td>{{ row.estimate.price_mad | mad }}</td>
+              <td class="small">{{ row.estimate.low_mad | num }} – {{ row.estimate.high_mad | num }}</td>
+              <td>{{ '+' if row.gap > 0 }}{{ row.gap }} %</td>
+              <td><span class="verdict verdict-{{ row.verdict[0] }}">{{ row.verdict[1] }}</span></td>
+            {% else %}
+              <td colspan="4" class="muted small">Estimation impossible pour ce modèle.</td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p class="muted">Aucune annonce en ligne.</p>
+    {% endif %}
+  </section>
+  {% else %}
+  <section class="panel upsell">
+    <h2>Rapport de prix du stock</h2>
+    <p class="muted">Avec Pro Plus, comparez le prix de toutes vos voitures à l'estimation de notre IA, et mettez 5 annonces en vedette en continu.</p>
+    <a href="/offres/plus" class="btn btn-gold">Passer à Pro Plus</a>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

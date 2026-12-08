@@ -19,6 +19,30 @@
     <div class="form-actions"><button type="submit" class="btn btn-primary">Enregistrer</button></div>
   </form>
 
+  <section class="panel my-plan-head">
+    <div>
+      <h2>Mon offre</h2>
+      <p class="muted">{{ plan.name }}{% if plan.pro and user.plan_until %} · jusqu'au {{ user.plan_until.strftime('%d/%m/%Y') }}{% endif %}</p>
+    </div>
+    <a href="/compte/offre" class="btn btn-ghost">Gérer mon offre</a>
+  </section>
+
+  <form method="post" action="/compte/alertes-email" class="form panel" id="alertes-email">
+    <h2>Alertes par e-mail</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if user.email_alerts %}
+      <p class="email-status is-on">✓ Activées : vos nouvelles alertes sont envoyées à <strong>{{ user.email }}</strong>.</p>
+      <input type="hidden" name="email_alerts" value="off">
+      <div class="form-actions"><button type="submit" class="btn btn-ghost">Désactiver les e-mails</button></div>
+    {% else %}
+      <p class="email-status">Recevez par e-mail, à <strong>{{ user.email }}</strong>, les nouvelles voitures pour vos recherches,
+        les prix modifiés sur les annonces que vous suivez et les conseils de prix pour vos annonces.</p>
+      <input type="hidden" name="email_alerts" value="on">
+      <div class="form-actions"><button type="submit" class="btn btn-gold">🔔 Activer les alertes par e-mail</button></div>
+    {% endif %}
+    <p class="hint">Un seul e-mail groupe vos nouvelles alertes. Un lien de désinscription figure dans chaque e-mail.</p>
+  </form>
+
   <form method="post" action="/compte/mot-de-passe" class="form panel">
     <h2>Changer de mot de passe</h2>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

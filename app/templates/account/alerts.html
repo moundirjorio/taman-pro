@@ -57,6 +57,62 @@
     </section>
     {% endif %}
 
+    {% if found %}
+    <section class="alerts-section" aria-labelledby="found-title">
+      <h2 id="found-title" class="alerts-heading">Nouvelles voitures pour vos recherches</h2>
+      <ul class="alert-feed">
+        {% for n in found %}
+          <li class="alert-item{% if not n.read %} is-new{% endif %}">
+            <span class="alert-icon" aria-hidden="true">🚗</span>
+            <div class="alert-body">
+              <a href="/annonces/{{ n.listing_id }}" class="alert-title">{{ n.listing_title }}</a>
+              <p><strong>{{ n.price | mad }}</strong> · {{ n.city }}{% if n.year %} · {{ n.year }}{% endif %}{% if n.mileage_km %} · {{ n.mileage_km | num }} km{% endif %}</p>
+              {% if n.match == 'exact' %}
+                <p class="price-down small">✓ Correspond à votre recherche « {{ n.search_label }} »</p>
+              {% else %}
+                <p class="small">Proche de votre recherche « {{ n.search_label }} » :
+                  <span class="muted">{{ n.differences | join(' ; ') }}</span></p>
+              {% endif %}
+            </div>
+            <span class="alert-time muted small">{% if not n.read %}<span class="alert-new">Nouveau</span> · {% endif %}{{ n.created_at | timeago }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    <section class="alerts-section" id="recherches" aria-labelledby="searches-title">
+      <h2 id="searches-title" class="alerts-heading">Mes recherches enregistrées <span class="muted">({{ searches | selectattr('active') | list | length }})</span></h2>
+      {% if searches %}
+      <ul class="saved-searches">
+        {% for s in searches %}
+          <li class="saved-search{% if not s.active %} is-expired{% endif %}">
+            <div>
+              <a href="{{ s.url }}" class="alert-title">{{ s.label }}</a>
+              <p class="muted small">
+                {{ s.matches }} voiture{{ 's' if s.matches != 1 }} trouvée{{ 's' if s.matches != 1 }}
+                · {% if s.active %}expire dans {{ s.days_left }} jour{{ 's' if s.days_left != 1 }}{% else %}expirée{% endif %}
+              </p>
+            </div>
+            <div class="saved-search-actions">
+              <form method="post" action="/alertes/recherche/{{ s.id }}/renouveler" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-ghost btn-sm">{{ 'Prolonger' if s.active else 'Réactiver' }}</button>
+              </form>
+              <form method="post" action="/alertes/recherche/{{ s.id }}/supprimer" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-ghost btn-sm" aria-label="Supprimer la recherche « {{ s.label }} »">Supprimer</button>
+              </form>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+        <p class="muted alerts-empty">Aucune recherche enregistrée. Après une recherche, cliquez sur « 🔔 Me prévenir » :
+          vous serez alerté(e) dès qu'une voiture correspondante est publiée.</p>
+      {% endif %}
+    </section>
+
     <section class="alerts-section" aria-labelledby="notif-title">
       <h2 id="notif-title" class="alerts-heading">Changements de prix</h2>
       {% if notifications %}

@@ -116,7 +116,46 @@ Le modèle LightGBM prend environ 30 ms par voiture : l'estimation de chaque ann
 
 Le vendeur voit l'alerte dans « Alertes » (compteur dans l'en-tête) avec deux choix : **Ajuster** (formulaire pré-rempli, rien n'est changé sans son accord) ou **Garder mon prix**. Sa page d'annonce affiche aussi le prix du marché. Seuils dans `app/market/analysis.py`.
 
-Pour un suivi hebdomadaire automatique : Planificateur de tâches Windows → lancer `scrap\scrape_marketplaces.py` puis `actualiser-marche.cmd`.
+Pour un suivi hebdomadaire automatique : voir « Agent d'alertes » ci-dessous (`installer-planification.cmd`). Lancez aussi le scraper régulièrement (`scrap\scrape_marketplaces.py`) pour que le marché reste à jour.
+
+### Recherches enregistrées (« Me prévenir »)
+
+Après une recherche, le bouton **« 🔔 Me prévenir »** (aussi proposé quand une recherche ne donne rien) enregistre les critères. Un visiteur doit se connecter ou créer un compte : il revient ensuite directement sur la page de l'alerte. Zone au choix : **ma ville**, **ma région** (régions administratives, par défaut) ou **tout le Maroc**.
+
+Dès qu'une annonce est publiée, modifiée (ex. baisse de prix) ou remise en ligne, elle est comparée aux recherches enregistrées (`app/saved_searches.py`) :
+- **correspondance exacte** : tous les critères, dans la zone choisie ;
+- **voiture proche** : au plus 2 écarts — prix ou kilométrage jusqu'à 10 % au-delà, année à 1 an près, autre ville de la région — chacun expliqué dans l'alerte. Marque, carburant, boîte, carrosserie et mots recherchés : aucun écart.
+
+Une seule alerte par personne et par annonce. Une recherche dure 30 jours (prolongeable), 10 au plus par personne, gérées dans « Alertes ».
+
+### Agent d'alertes par e-mail (gratuit)
+
+L'agent (`app/agent/`) envoie à chaque utilisateur qui l'a demandé (« Mon compte » → Alertes par e-mail) **un seul e-mail groupant ses nouvelles alertes** : voitures pour ses recherches, prix modifiés sur les annonces qu'il suit, conseils de prix pour ses annonces. Envoi par **Gmail (SMTP), sans service payant** : environ 500 e-mails par jour, l'agent s'arrête à 450.
+
+1. Créez un compte Gmail pour le site, activez la **validation en deux étapes**, puis créez un **mot de passe d'application** (Compte Google → Sécurité → Mots de passe des applications).
+2. Copiez `email-credentials.example.env` en `email-credentials.env` (ignoré par Git) et remplissez l'adresse et ce mot de passe.
+3. Testez : `envoyer-alertes.cmd --dry-run` (affiche les e-mails sans rien envoyer), puis `envoyer-alertes.cmd --test-to votre@adresse.com` (tout part à votre adresse, rien n'est marqué envoyé).
+4. **Envoi immédiat :** dès qu'une alerte est créée (nouvelle annonce, prix modifié, annonce remise en ligne), le site envoie l'e-mail en tâche de fond, sans ralentir la page (`app/agent/instant.py`). Il revérifie toutes les 15 minutes pour les conseils de prix du marché et les envois échoués. Le site doit donc tourner pour que les e-mails partent. Journal : `logs\agent-alertes.log`. `EMAIL_INSTANT=0` désactive l'envoi depuis le site.
+5. Double-cliquez sur **`installer-planification.cmd`** : il crée dans le Planificateur de tâches Windows le prix du marché (dimanche 22 h, journal `logs\marche.log`). `installer-planification.cmd --supprimer` retire la tâche.
+
+Règles : seules les alertes **créées après l'activation** sont envoyées, chacune une seule fois, même si elles ont déjà été vues sur le site. Chaque e-mail contient un lien de désinscription en un clic. Une fois le site hébergé, mettez `SITE_URL` à son adresse.
+
+## Offres payantes (plan Go-to-Market)
+
+Gratuit pour les particuliers ; les professionnels paient pour l'audience (`app/billing.py`, page `/offres`) :
+
+| Offre | Prix | Contenu |
+|---|---|---|
+| Particulier | gratuit | 3 annonces en ligne, estimation IA, alertes |
+| Pro Essentiel | 990 MAD/mois | 15 annonces, badge « Garage vérifié » avec le nom du garage, statistiques de vues ; **1 mois d'essai gratuit**, une fois |
+| Pro Plus | 1 990 MAD/mois | annonces illimitées, 5 annonces en vedette en continu, rapport de prix du stock (modèle d'IA) |
+| Boost | 49 MAD / 7 jours | l'annonce passe en tête des résultats avec le badge « En vedette » |
+
+**Paiement sans service payant :** le client choisit son offre sur le site et règle par virement, CashPlus / Wafacash ou en espèces. Un admin valide la demande dans **`/admin`** et l'offre s'active pour 30 jours. Sans renouvellement, le compte redevient gratuit et les annonces restent en ligne, mais aucune nouvelle annonce au-delà du quota. Un paiement en ligne (CMI) n'aura qu'à appeler `billing.activate()`. Coordonnées de paiement affichées aux clients : variable `TAMAN_PAYMENT_INFO`.
+
+**Espace admin (`/admin`) :** demandes à valider, abonnés (prolonger de 30 jours, arrêter), et les indicateurs du plan de lancement face aux objectifs de fin du mois 3 : estimations (1 000), inscrits (200), annonces en ligne (300), Pros payants (5), plus le chiffre d'affaires du mois. Pour donner l'accès admin à un membre inscrit : `definir-admin.cmd moi@exemple.com` (`--liste`, `--retirer`).
+
+**Espace Pro (`/pro/statistiques`) :** vues par jour sur 14 jours et par annonce sur 7 et 30 jours ; avec Pro Plus, le prix de chaque voiture face à l'estimation du modèle.
 
 ## Tests
 
@@ -138,6 +177,7 @@ Autre serveur : `TEST_MONGODB_URL=mongodb://hôte:27017/taman_test`.
 | `UPLOAD_DIR` | `uploads/` | anciennes photos locales, envoyées dans GridFS par `python -m app.migrate_photos` |
 | `SECRET_KEY` | générée dans `.secret_key` | clé de signature des sessions, **obligatoire en production** |
 | `HTTPS_ONLY` | `0` | mettre `1` en production (cookie de session envoyé uniquement en HTTPS) |
+| `TAMAN_PAYMENT_INFO` | « Notre équipe vous appelle sous 24 h… » | coordonnées de paiement affichées aux clients (RIB, numéro CashPlus…) |
 
 ## Structure
 

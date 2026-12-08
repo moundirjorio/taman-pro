@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Booster « {{ listing.title }} »{% endblock %}
+
+{% block content %}
+<div class="container narrow billing-page">
+  <a href="/annonces/{{ listing.id }}" class="back-link">← Retour à l'annonce</a>
+  <form method="post" action="/annonces/{{ listing.id }}/booster" class="form panel">
+    <h1 class="page-title">🚀 Booster votre annonce</h1>
+    <p><strong>{{ listing.title }}</strong> · {{ listing.price_mad | mad }}</p>
+    <p class="muted">Pendant {{ days }} jours, l'annonce passe en tête des résultats de recherche avec le badge
+      « En vedette ».{% if listing.featured %} Elle est déjà en vedette jusqu'au
+      {{ listing.boosted_until.strftime('%d/%m/%Y') }} : le Boost s'ajoute à la suite.{% endif %}</p>
+
+    {% if error %}<p class="flash flash-error" role="alert">{{ error }}</p>{% endif %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    {% if plan.included_boosts %}
+      <p class="notice">Inclus dans votre offre {{ plan.name }} : jusqu'à {{ plan.included_boosts }} annonces en
+        vedette en même temps, sans frais. Au-delà, le Boost coûte {{ price }} MAD.</p>
+    {% endif %}
+
+    <p class="plan-price"><strong>{{ price }}</strong> MAD<span>/{{ days }} jours</span></p>
+    <fieldset class="area-choice">
+      <legend>Moyen de paiement</legend>
+      {% for key, label in methods.items() %}
+      <label class="area-option">
+        <input type="radio" name="method" value="{{ key }}" {% if method == key %}checked{% endif %}>
+        <span><strong>{{ label }}</strong></span>
+      </label>
+      {% endfor %}
+      <p class="hint">{{ payment_info }}</p>
+    </fieldset>
+
+    <div class="form-actions">
+      <a href="/annonces/{{ listing.id }}" class="btn btn-ghost">Annuler</a>
+      <button type="submit" class="btn btn-gold">{{ 'Mettre en vedette' if plan.included_boosts else 'Demander le Boost' }}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

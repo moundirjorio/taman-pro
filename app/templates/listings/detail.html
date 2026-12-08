@@ -56,6 +56,7 @@
 
     <aside class="detail-side">
       <div class="panel sticky">
+        {% if listing.featured %}<span class="featured-pill">🚀 En vedette</span>{% endif %}
         <h1 class="detail-title">{{ listing.title }}</h1>
         <div class="detail-price">{{ listing.price_mad | mad }}</div>
         {% if listing.price_drop_pct %}
@@ -98,6 +99,20 @@
             {% endif %}
           </div>
         {% endif %}
+        {% if is_owner and listing.status == 'active' %}
+          <div class="boost-box">
+            {% if listing.featured %}
+              <p>🚀 <strong>En vedette</strong> jusqu'au {{ listing.boosted_until.strftime('%d/%m/%Y') }}.</p>
+              <a href="/annonces/{{ listing.id }}/booster" class="small">Prolonger de 7 jours →</a>
+            {% elif boost_pending %}
+              <p>🚀 Boost demandé : l'annonce passe en tête de liste dès réception du paiement.</p>
+              <a href="/compte/offre" class="small">Voir ma demande →</a>
+            {% else %}
+              <p>Vendez plus vite : votre annonce en tête des résultats pendant 7 jours.</p>
+              <a href="/annonces/{{ listing.id }}/booster" class="btn btn-gold btn-block">🚀 Booster · 49 MAD</a>
+            {% endif %}
+          </div>
+        {% endif %}
         {% if is_owner %}
           <div class="owner-actions">
             <a href="/annonces/{{ listing.id }}/modifier" class="btn btn-primary btn-block">Modifier l'annonce</a>
@@ -120,7 +135,8 @@
           <div class="seller">
             <div class="avatar">{{ listing.owner.full_name[:1] | upper }}</div>
             <div>
-              <strong>{{ listing.owner.full_name }}</strong>
+              <strong>{{ listing.pro_badge or listing.owner.full_name }}</strong>
+              {% if listing.pro_badge %}<p class="seller-pro"><span class="pro-badge">✓ Garage vérifié</span></p>{% endif %}
               <p class="muted small">Membre depuis {{ listing.owner.created_at.strftime('%m/%Y') }} · {{ listing.owner.city }}</p>
             </div>
           </div>

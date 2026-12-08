@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Mon offre{% endblock %}
+
+{% block content %}
+{% set status_labels = {'pending': 'En attente de paiement', 'paid': 'Active', 'refused': 'Refusée', 'cancelled': 'Annulée'} %}
+<div class="container narrow billing-page">
+  <h1 class="page-title">Mon offre</h1>
+
+  <section class="panel my-plan">
+    <div class="my-plan-head">
+      <div>
+        <p class="billing-kicker">OFFRE ACTUELLE</p>
+        <h2>{{ plan.name }}{% if plan.pro %} <span class="pro-badge">✓ Garage vérifié</span>{% endif %}</h2>
+        {% if until %}<p class="muted">Active jusqu'au <strong>{{ until.strftime('%d/%m/%Y') }}</strong>{% if user.business_name %} · {{ user.business_name }}{% endif %}</p>{% endif %}
+      </div>
+      {% if plan.key != 'plus' %}<a href="/offres" class="btn btn-gold">{{ 'Passer Pro' if not plan.pro else 'Passer à Pro Plus' }}</a>{% endif %}
+    </div>
+
+    <div class="quota">
+      {% if plan.max_active %}
+        {% set pct = [100, (used * 100 / plan.max_active) | round | int] | min %}
+        <p><strong>{{ used }} / {{ plan.max_active }}</strong> annonces en ligne</p>
+        <div class="quota-bar{% if used >= plan.max_active %} is-full{% endif %}"><span style="width: {{ pct }}%"></span></div>
+        {% if used >= plan.max_active %}<p class="small muted">Limite atteinte : marquez une voiture vendue ou passez à l'offre supérieure.</p>{% endif %}
+      {% else %}
+        <p><strong>{{ used }}</strong> annonces en ligne · illimité</p>
+      {% endif %}
+    </div>
+
+    {% if plan.pro %}
+      <p><a href="/pro/statistiques" class="btn btn-primary">📊 Mes statistiques{% if plan.stock_report %} et rapport de prix{% endif %}</a></p>
+    {% elif trial %}
+      <p class="muted">Vous êtes un garage ? <a href="/offres/essentiel?essai=1">Essayez Pro Essentiel gratuitement pendant 1 mois</a>.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>🚀 Annonces en vedette</h2>
+    {% if boosted %}
+      <ul class="plain-list">
+        {% for l in boosted %}
+          <li><a href="/annonces/{{ l._id }}">{{ l.title }}</a> <span class="muted">· jusqu'au {{ l.boosted_until.strftime('%d/%m/%Y') }}</span></li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">Aucune annonce en vedette.</p>
+    {% endif %}
+    {% if plan.included_boosts %}<p class="small muted">Pro Plus : jusqu'à {{ plan.included_boosts }} annonces en vedette en même temps, incluses ({{ boosted | length }} utilisée{{ 's' if boosted | length > 1 }}).</p>{% endif %}
+    <p><a href="/mes-annonces">Booster une annonce depuis « Mes annonces »</a></p>
+  </section>
+
+  <section class="panel">
+    <h2>Mes demandes</h2>
+    {% if orders %}
+    <ul class="order-list">
+      {% for o in orders %}
+      <li class="order order-{{ o.status }}">
+        <div>
+          <strong>{% if o.kind == 'plan' %}{{ plans[o.plan].name }}{% if o.trial %} · essai gratuit{% endif %}{% else %}Boost · {{ o.listing_title }}{% endif %}</strong>
+          <p class="muted small">{{ o.created_at.strftime('%d/%m/%Y') }} · {{ o.amount_mad | mad if o.amount_mad else 'Gratuit' }}{% if o.method %} · {{ methods[o.method] }}{% endif %}{% if o.active_until %} · jusqu'au {{ o.active_until.strftime('%d/%m/%Y') }}{% endif %}</p>
+        </div>
+        <span class="order-status">{{ status_labels[o.status] if not (o.status == 'paid' and o.active_until and o.active_until < now) else 'Terminée' }}</span>
+        {% if o.status == 'pending' %}
+        <form method="post" action="/compte/offre/{{ o._id }}/annuler">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="link-button small">Annuler</button>
+        </form>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% if orders | selectattr('status', 'equalto', 'pending') | list %}
+      <p class="notice small">💳 Règlement : {{ payment_info }}</p>
+    {% endif %}
+    {% else %}
+      <p class="muted">Aucune demande pour l'instant. <a href="/offres">Voir les offres</a></p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

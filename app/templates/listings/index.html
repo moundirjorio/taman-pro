@@ -48,9 +48,11 @@
     </aside>
     <div class="market-content">
       {% if filters.q or filters.city or filters.active_count %}<div class="active-search"><span>Une sélection selon vos critères</span><a href="/annonces/#annonces">Tout effacer ×</a></div>{% endif %}
+      {% set alert_url = "/alertes/recherche?" ~ filters.query_string(page=1) %}
+      {% if listings and (filters.q or filters.city or filters.active_count) %}<div class="search-alert-bar"><span>🔔 Envie d'être le premier sur les nouvelles voitures comme celles-ci ?</span><a href="{{ alert_url }}" class="btn btn-ghost btn-sm">Me prévenir</a></div>{% endif %}
       {% if listings %}<div class="grid drive-grid" data-listing-grid>{% for l in listings %}{{ listing_card(l) }}{% endfor %}</div>
         {% if pages > 1 %}<nav class="pagination" aria-label="Pagination">{% if filters.page > 1 %}<a href="/annonces/?{{ filters.query_string(page=filters.page-1) }}#annonces" class="btn btn-ghost btn-sm">Précédent</a>{% endif %}<span>Page <b>{{ filters.page }}</b> sur {{ pages }}</span>{% if filters.page < pages %}<a href="/annonces/?{{ filters.query_string(page=filters.page+1) }}#annonces" class="btn btn-ghost btn-sm">Suivant</a>{% endif %}</nav>{% endif %}
-      {% else %}<div class="empty"><span class="empty-symbol" aria-hidden="true">⌕</span><h3>Aucun véhicule pour le moment.</h3><p>Élargissez votre budget ou essayez une autre marque.</p><a href="/annonces/#annonces" class="btn btn-gold">Voir toutes les annonces</a></div>{% endif %}
+      {% else %}<div class="empty"><span class="empty-symbol" aria-hidden="true">⌕</span><h3>Aucun véhicule pour le moment.</h3><p>Soyez prévenu(e) dès qu'une voiture correspondante est publiée, ou élargissez votre budget.</p><div class="empty-actions"><a href="{{ alert_url }}" class="btn btn-gold">🔔 Me prévenir dès qu'elle arrive</a><a href="/annonces/#annonces" class="btn btn-ghost">Voir toutes les annonces</a></div></div>{% endif %}
     </div>
   </div>
 </section>

@@ -26,8 +26,9 @@
 {%- endmacro %}
 
 {% macro listing_card(l) -%}
-<a class="card" href="/annonces/{{ l.id }}">
+<a class="card{% if l.featured %} is-featured{% endif %}" href="/annonces/{{ l.id }}">
   <div class="card-photo">
+    {% if l.featured and l.status == 'active' %}<span class="featured-pill">🚀 En vedette</span>{% endif %}
     {% if l.cover %}
       <img src="{{ l.cover.url }}" alt="{{ l.title }}" loading="lazy">
     {% else %}
@@ -44,6 +45,7 @@
     {% if l.price_drop_pct %}
       <p class="price-drop"><span class="price-drop-pill">↓ {{ l.price_drop_pct }} %</span> <s>{{ l.previous_price_mad | mad }}</s></p>
     {% endif %}
+    {% if l.pro_badge %}<p class="card-pro"><span class="pro-badge" title="{{ l.pro_badge }}">✓ Garage vérifié</span></p>{% endif %}
     <p class="card-specs"><span>{{ l.year }}</span><span>{{ l.mileage_km | num }} km</span><span>{{ l.fuel }}</span><span>{{ l.gearbox }}</span></p>
     <p class="card-meta"><span>{{ l.city }} · {{ l.created_at | timeago }}</span><span class="card-arrow">Voir</span></p>
   </div>

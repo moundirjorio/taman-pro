@@ -47,3 +47,33 @@
 .market-box { margin: 12px 0; padding: 12px 14px; border-radius: 10px; background: var(--surface-alt); font-size: .9rem; }
 .market-box p { margin: 4px 0; }
 .price-hint { margin: -6px 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--surface-alt); font-size: .9rem; }
+
+/* Recherches enregistrées */
+.search-alert-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 0 0 16px; padding: 10px 14px; border-radius: 10px;
+  background: var(--surface-alt); border: 1px solid var(--border); font-size: .9rem;
+}
+.search-alert-bar .btn { margin: 0; }
+.empty-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.saved-searches { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.saved-search {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 14px 16px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border);
+}
+.saved-search.is-expired { opacity: .65; }
+.saved-search p { margin: 4px 0 0; }
+.saved-search-actions { display: flex; gap: 8px; }
+.saved-search-actions .btn { margin: 0; }
+.area-choice { border: 0; padding: 0; margin: 18px 0; display: grid; gap: 10px; }
+.area-choice legend { font-weight: 700; margin-bottom: 8px; }
+.area-option {
+  display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+}
+.area-option:has(input:checked) { border-color: var(--gold-dark); box-shadow: inset 3px 0 0 var(--gold-dark); }
+.area-option input { margin-top: 4px; }
+.area-option span { display: grid; gap: 2px; }
+.email-pref { display: flex; gap: 10px; align-items: flex-start; }
+.email-status { margin: 0 0 4px; }
+.email-status.is-on { color: var(--success, #1e8e5a); }
