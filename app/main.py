@@ -10,17 +10,19 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import BASE_DIR, HTTPS_ONLY, SECRET_KEY, SESSION_MAX_AGE
 from bson import ObjectId
-from .database import connect_to_mongo, close_mongo_connection
+from .database import connect_to_mongo, close_mongo_connection, get_db
+from .alerts import ensure_indexes
 from .deps import LoginRequired, get_current_user
 from .photos import load_photo
 
-from .routers import account, api, auth, listings
+from .routers import account, alerts, api, auth, listings
 from .templating import flash, render
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await connect_to_mongo()
+    await ensure_indexes(get_db())
     yield
     await close_mongo_connection()
 
@@ -37,6 +39,7 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory=BASE_DIR / "app" / "static"), name="static")
 
 app.include_router(auth.router)
+app.include_router(alerts.router)
 app.include_router(listings.router, prefix="/annonces")
 app.include_router(account.router)
 app.include_router(api.router)

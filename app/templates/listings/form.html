@@ -59,6 +59,10 @@
         <fieldset class="panel sf-step" id="etape-prix" data-step>
           <legend><span class="sf-num" aria-hidden="true">2</span> Prix et localisation</legend>
           <p class="sf-desc">Pas sûr du prix ? Demandez son avis à l'IA avant de publier.</p>
+          {% if suggested_price and listing %}
+          <p class="price-hint" role="status">📊 Prix suggéré d'après le marché : <strong>{{ suggested_price | mad }}</strong>
+            (prix actuel : {{ listing.price_mad | mad }}). Vérifiez-le, puis enregistrez pour l'appliquer.</p>
+          {% endif %}
           <div class="row-2">
             {{ input("price_mad", "Prix (MAD)", values, errors, type="number", min=5000, step=500, placeholder="95000") }}
             {{ select("city", "Ville", CITIES, values, errors) }}

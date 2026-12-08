@@ -65,6 +65,26 @@ python -m app.pricing.train                   # réentraîner (≈ 10 s), ou : p
 - **Pas encore utilisées** : couleur, carrosserie et puissance (ch). Elles sont saisies et enregistrées avec l'annonce, mais le CSV ne contient pas ces colonnes. Si un futur CSV contient `Color`, `Body Type` ou `Horsepower`, le script d'entraînement les prend en compte automatiquement.
 - **Précision** (sur 15 % des données gardées de côté) : erreur médiane de 11 %, 74 % des estimations à moins de 20 % du prix réel. La fourchette affichée contient le vrai prix dans environ 70 % des cas. Le détail est dans `app/pricing/model/linear_model.json` (`metrics`).
 
+## Alertes de prix
+
+**Acheteurs** : bouton « 🔔 Suivre le prix » sur une annonce ; une notification arrive quand le vendeur change son prix.
+
+**Vendeurs — conseils de prix d'après le marché** : après chaque scrape, lancer
+
+```powershell
+python -m app.market.refresh              # ou double-clic sur actualiser-marche.cmd
+python -m app.market.refresh --dry-run    # simulation : affiche les alertes sans rien écrire
+```
+
+1. **Import** du CSV du scraper dans `market_ads`, avec la date de chaque prix (doublons et prix hors 10 000 – 5 000 000 MAD écartés).
+2. **Prix du marché** sur les 30 jours qui précèdent le dernier scrape, par type de voiture (modèle + tranche de 3 ans, sinon modèle, sinon marque ; 15 annonces minimum), enregistré dans `market_snapshots`. L'évolution compare aux 30 jours précédents, en rapport prix réel / estimation du modèle pour ne pas confondre « plus de voitures récentes cette semaine » et « hausse du marché ».
+3. **Prix du marché de chaque annonce en ligne** : prix médian d'au moins 5 annonces comparables (même modèle, année ±1, kilométrage proche) ; sinon estimation du modèle corrigée par le marché du même modèle (jamais de la marque seule).
+4. **Alerte au vendeur** si son prix est hors de la fourchette habituelle **et** à 10 % ou plus du prix du marché ; au plus une fois tous les 14 jours, puis seulement si l'écart grandit de 5 points. L'évolution du marché est mentionnée quand elle dépasse 5 % sur 30 jours.
+
+Le vendeur voit l'alerte dans « Alertes » (compteur dans l'en-tête) avec deux choix : **Ajuster** (formulaire pré-rempli, rien n'est changé sans son accord) ou **Garder mon prix**. Sa page d'annonce affiche aussi le prix du marché. Seuils dans `app/market/analysis.py`.
+
+Pour un suivi hebdomadaire automatique : Planificateur de tâches Windows → lancer `scrap\scrape_marketplaces.py` puis `actualiser-marche.cmd`.
+
 ## Tests
 
 ```powershell

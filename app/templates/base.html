@@ -10,6 +10,7 @@
   <script src="/static/js/theme.js?v=20261207-3"></script>
   <link rel="stylesheet" href="/static/css/style.css?v=20261207-3">
   <link rel="stylesheet" href="/static/css/drive.css?v=20261207-4">
+  <link rel="stylesheet" href="/static/css/alerts.css?v=20261208-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Aller au contenu</a>
@@ -25,6 +26,7 @@
         <a href="/#annonces" class="nav-link nav-browse">Acheter une voiture</a>
         <a href="/estimation" class="nav-link">Estimation IA <span class="nav-badge">✧</span></a>
         {% if user %}
+          <a href="/alertes" class="nav-link nav-alerts"{% if unread_alerts %} aria-label="Alertes de prix, {{ unread_alerts }} non lue{{ 's' if unread_alerts > 1 }}"{% endif %}>Alertes{% if unread_alerts %} <span class="alert-count" aria-hidden="true">{{ unread_alerts if unread_alerts < 100 else '99+' }}</span>{% endif %}</a>
           <a href="/mes-annonces" class="nav-link">Mes annonces</a>
           <a href="/compte" class="nav-link">Mon compte</a>
           <form method="post" action="/logout" class="inline">

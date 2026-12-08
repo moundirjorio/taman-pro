@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}Mes alertes de prix{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="/static/css/seller.css?v=20261207-s1">
+<div class="seller-page">
+  <div class="sl-glow" aria-hidden="true"></div>
+  <div class="container">
+
+    <header class="sl-hero">
+      <div>
+        <p class="sl-kicker"><span aria-hidden="true">🔔</span> ALERTES DE PRIX</p>
+        <h1 class="page-title">Mes alertes</h1>
+        <p class="sl-lead">Vendeur : nous comparons chaque semaine vos prix au marché. Acheteur : suivez le prix d'une annonce depuis sa page.</p>
+      </div>
+      <a href="/#annonces" class="btn btn-gold sl-cta">Parcourir les annonces</a>
+    </header>
+
+    {% if market %}
+    <section class="alerts-section" aria-labelledby="market-title">
+      <h2 id="market-title" class="alerts-heading">Conseils de prix pour vos annonces</h2>
+      <ul class="alert-feed">
+        {% for n in market %}
+          {% set above = n.gap > 0 %}
+          {% set pct = (n.gap * 100) | abs | round | int %}
+          <li class="alert-item market-item{% if not n.read %} is-new{% endif %}{% if n.resolved %} is-resolved{% endif %}">
+            <span class="alert-icon {{ 'price-up' if above else 'price-down' }}" aria-hidden="true">{{ '📈' if above else '📉' }}</span>
+            <div class="alert-body">
+              <a href="/annonces/{{ n.listing_id }}" class="alert-title">{{ n.listing_title }}</a>
+              {% if n.trend is not none %}
+                {% set move = (n.trend * 100) | abs | round | int %}
+                <p>Le marché des <strong>{{ n.trend_label }}</strong> a {{ 'baissé' if n.trend < 0 else 'augmenté' }} de <strong>{{ move }} %</strong> en 30 jours.</p>
+              {% endif %}
+              <p>
+                Votre prix, <strong>{{ n.price | mad }}</strong>, est <strong class="{{ 'price-up' if above else 'price-down' }}">{{ pct }} % {{ 'au-dessus' if above else 'en dessous' }}</strong>
+                du marché (≈ {{ n.fair_price | mad }}, habituellement entre {{ n.low | mad }} et {{ n.high | mad }}).
+                <span class="muted">{{ 'Une voiture au bon prix se vend plus vite.' if above else 'Vous pourriez en demander davantage.' }}</span>
+              </p>
+              {% if n.resolved == 'adjusted' %}
+                <p class="muted small">✓ Prix modifié depuis ce conseil.</p>
+              {% elif n.resolved == 'kept' %}
+                <p class="muted small">Vous avez choisi de garder votre prix.</p>
+              {% else %}
+                <div class="market-actions">
+                  <a href="/annonces/{{ n.listing_id }}/modifier?prix={{ n.fair_price }}" class="btn btn-gold btn-sm">Ajuster à {{ n.fair_price | mad }}</a>
+                  <form method="post" action="/alertes/{{ n.id }}/garder" class="inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button class="btn btn-ghost btn-sm">Garder mon prix</button>
+                  </form>
+                </div>
+              {% endif %}
+            </div>
+            <span class="alert-time muted small">{% if not n.read %}<span class="alert-new">Nouveau</span> · {% endif %}{{ n.created_at | timeago }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    <section class="alerts-section" aria-labelledby="notif-title">
+      <h2 id="notif-title" class="alerts-heading">Changements de prix</h2>
+      {% if notifications %}
+      <ul class="alert-feed">
+        {% for n in notifications %}
+          {% set down = n.new_price < n.old_price %}
+          <li class="alert-item{% if not n.read %} is-new{% endif %}">
+            <span class="alert-icon {{ 'price-down' if down else 'price-up' }}" aria-hidden="true">{{ '↓' if down else '↑' }}</span>
+            <div class="alert-body">
+              <a href="/annonces/{{ n.listing_id }}" class="alert-title">{{ n.listing_title }}</a>
+              <p>
+                <s class="muted">{{ n.old_price | mad }}</s> → <strong>{{ n.new_price | mad }}</strong>
+                <span class="{{ 'price-down' if down else 'price-up' }}">
+                  ({{ '−' if down else '+' }}{{ ((n.old_price - n.new_price) if down else (n.new_price - n.old_price)) | mad }})
+                </span>
+              </p>
+            </div>
+            <span class="alert-time muted small">{% if not n.read %}<span class="alert-new">Nouveau</span> · {% endif %}{{ n.created_at | timeago }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+        <p class="muted alerts-empty">Aucun changement de prix pour le moment.</p>
+      {% endif %}
+    </section>
+
+    <section class="alerts-section" aria-labelledby="followed-title">
+      <h2 id="followed-title" class="alerts-heading">Annonces suivies <span class="muted">({{ followed | length }})</span></h2>
+      {% if followed %}
+      <ul class="my-list sl-grid">
+        {% for l in followed %}
+        <li class="my-item sl-card{% if l.status == 'sold' %} is-sold{% endif %}">
+          <a href="/annonces/{{ l.id }}" class="my-thumb sl-photo">
+            <img src="{{ l.cover.url if l.cover else '/static/img/no-photo.svg' }}" alt="" loading="lazy" {% if not l.cover %}class="placeholder"{% endif %}>
+            {% if l.status == 'sold' %}<span class="sl-badge status status-sold">Vendue</span>{% endif %}
+          </a>
+          <div class="my-info sl-body">
+            <p class="sl-meta">{{ l.brand }}{% if l.year %} · {{ l.year }}{% endif %}{% if l.city %} · {{ l.city }}{% endif %}</p>
+            <a href="/annonces/{{ l.id }}" class="my-title sl-title">{{ l.title }}</a>
+            <div class="card-price sl-price">{{ l.price_mad | mad }}</div>
+            <p class="small sl-sub">
+              {% if l.price_mad < l.price_at_follow %}
+                <span class="price-down">↓ {{ (l.price_at_follow - l.price_mad) | mad }} depuis votre suivi</span>
+              {% elif l.price_mad > l.price_at_follow %}
+                <span class="price-up">↑ {{ (l.price_mad - l.price_at_follow) | mad }} depuis votre suivi</span>
+              {% else %}
+                <span class="muted">Prix inchangé depuis votre suivi</span>
+              {% endif %}
+            </p>
+          </div>
+          <div class="my-actions sl-actions">
+            <form method="post" action="/annonces/{{ l.id }}/suivre">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="next" value="/alertes">
+              <button class="sl-action"><span aria-hidden="true">✕</span> Ne plus suivre</button>
+            </form>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty sl-empty">
+        <p class="empty-title">Vous ne suivez encore aucune annonce.</p>
+        <p class="muted">Ouvrez une annonce qui vous intéresse et cliquez sur « 🔔 Suivre le prix ».</p>
+        <a href="/#annonces" class="btn btn-gold">Voir les annonces</a>
+      </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
