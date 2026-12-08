@@ -1,0 +1,49 @@
+/* Alertes de prix : compteur de l'en-tête, page de l'annonce et page « Mes alertes » */
+.nav-alerts { display: inline-flex; align-items: center; gap: 6px; }
+.alert-count {
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+  background: var(--danger, #c0392b); color: #fff;
+  font-size: .75rem; font-weight: 700; line-height: 20px; text-align: center;
+}
+
+.price-down { color: var(--success, #1e8e5a); }
+.price-up { color: var(--danger, #c0392b); }
+.price-change { font-weight: 600; margin: 4px 0 8px; }
+.price-change .muted { font-weight: 400; }
+
+.watch-form { margin: 12px 0 4px; }
+.watch-btn.is-watching { border-color: var(--gold-dark); color: var(--gold-dark); }
+
+.alerts-section { margin: 32px 0; }
+.alerts-heading { font-size: 1.25rem; margin-bottom: 14px; }
+.alerts-empty { padding: 18px 0; }
+
+.alert-feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.alert-item {
+  display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 14px;
+  padding: 14px 16px; border-radius: 10px;
+  background: var(--surface); border: 1px solid var(--border);
+}
+.alert-item.is-new { border-color: var(--gold-dark); box-shadow: inset 3px 0 0 var(--gold-dark); }
+.alert-icon {
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 1.2rem; font-weight: 700; background: var(--surface-alt);
+}
+.alert-body p { margin: 2px 0 0; }
+.alert-title { font-weight: 600; color: var(--text); }
+.alert-new { color: var(--gold-dark); font-weight: 700; }
+
+@media (max-width: 600px) {
+  .alert-item { grid-template-columns: 32px 1fr; }
+  .alert-icon { width: 32px; height: 32px; font-size: 1rem; }
+  .alert-time { grid-column: 2; }
+}
+
+/* Conseils de prix (marché) pour les vendeurs */
+.market-item .alert-body p + p { margin-top: 6px; }
+.market-item.is-resolved { opacity: .75; }
+.market-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.market-actions .btn { margin: 0; }
+.market-box { margin: 12px 0; padding: 12px 14px; border-radius: 10px; background: var(--surface-alt); font-size: .9rem; }
+.market-box p { margin: 4px 0; }
+.price-hint { margin: -6px 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--surface-alt); font-size: .9rem; }

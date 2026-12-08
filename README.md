@@ -1,5 +1,25 @@
 # Taman Pro — Plateforme d'annonces auto (Phase 1)
 
+### Interface automobile « Drive »
+
+L’interface active utilise `app/static/css/drive.css` : accueil automobile panoramique, recherche compacte, catalogue avec filtres latéraux et vue grille/liste mémorisée dans le navigateur. Le visuel d’accueil généré est un véhicule conceptuel ; les annonces conservent leurs propres photos, ou affichent explicitement « Photo non fournie ». Les pages de connexion, d’estimation et de détail utilisent la même identité. Ouvrir http://127.0.0.1:8010 après lancement de `lancer-site.cmd` ; actualiser avec Ctrl+F5 pour recharger les styles.
+
+## Refonte de l’interface — décembre 2026
+
+Nouvelle identité bleu nuit et vert, navigation mobile, thèmes clair/sombre, cartes et formulaires harmonisés. La page `/estimation` permet une estimation sans inscription. La recherche accepte maintenant plusieurs mots répartis entre marque, modèle et titre, ainsi que le filtre `body_type`. La pagination est ramenée à la dernière page disponible.
+
+Le code actuel utilise **MongoDB / Motor et GridFS** (les références SQLite/SQLAlchemy plus bas décrivent la version initiale). Installez les dépendances avec `python -m pip install -r requirements.txt`, configurez `MONGODB_URL`, puis lancez `python -m uvicorn app.main:app --reload --port 8010`.
+
+Pour tester sans serveur MongoDB local, dans PowerShell :
+
+```powershell
+python -m pip install -r requirements-dev.txt
+$env:TAMAN_TEST_MEMORY = "1"
+python -m pytest -q
+```
+
+Ce mode utilise une base et un stockage de photos en mémoire : il vérifie les parcours applicatifs, mais ne valide pas la connexion Atlas ni les entrées/sorties GridFS réelles. Sans cette variable, les tests utilisent leur base MongoDB locale isolée habituelle.
+
 Plateforme d'achat-vente de voitures d'occasion au Maroc. Cette version couvre la **Phase 1 — Fondations** du plan directeur : dépôt d'annonces, recherche avancée, comptes utilisateurs. Les modules IA (prix, assistant, matching) viendront se brancher dessus.
 
 ## Fonctionnalités
@@ -75,6 +95,28 @@ Chaque problème a sa solution, retenue parce qu'elle a gagné à l'essai sur de
 | Faible | 13 % | 19,7 % | 51,6 % |
 
 Sur un modèle absent des données, l'erreur médiane est de 15,5 %. Les voitures de plus de 500 000 MAD restent les moins bien estimées : erreur médiane d'environ 22 %, en partie à cause de prix aberrants dans cette tranche.
+
+## Alertes de prix
+
+**Acheteurs** : bouton « 🔔 Suivre le prix » sur une annonce ; une notification arrive quand le vendeur change son prix.
+
+**Vendeurs — conseils de prix d'après le marché** : après chaque scrape, lancer
+
+```powershell
+python -m app.market.refresh              # ou double-clic sur actualiser-marche.cmd
+python -m app.market.refresh --dry-run    # simulation : affiche les alertes sans rien écrire
+```
+
+Le modèle LightGBM prend environ 30 ms par voiture : l'estimation de chaque annonce du marché est donc gardée dans `market_ads` et calculée une seule fois (refaite automatiquement après un réentraînement). Le premier lancement prend environ 8 minutes, les suivants seulement le temps d'estimer les nouvelles annonces. `--dry-run` n'enregistre rien, donc recalcule tout à chaque fois.
+
+1. **Import** du CSV du scraper dans `market_ads`, avec la date de chaque prix (doublons et prix hors 10 000 – 5 000 000 MAD écartés).
+2. **Prix du marché** sur les 30 jours qui précèdent le dernier scrape, par type de voiture (modèle + tranche de 3 ans, sinon modèle, sinon marque ; 15 annonces minimum), enregistré dans `market_snapshots`. L'évolution compare aux 30 jours précédents, en rapport prix réel / estimation du modèle pour ne pas confondre « plus de voitures récentes cette semaine » et « hausse du marché ».
+3. **Prix du marché de chaque annonce en ligne** : prix médian d'au moins 5 annonces comparables (même modèle, année ±1, kilométrage proche) ; sinon estimation du modèle corrigée par le marché du même modèle (jamais de la marque seule).
+4. **Alerte au vendeur** si son prix est hors de la fourchette habituelle **et** à 10 % ou plus du prix du marché ; au plus une fois tous les 14 jours, puis seulement si l'écart grandit de 5 points. L'évolution du marché est mentionnée quand elle dépasse 5 % sur 30 jours.
+
+Le vendeur voit l'alerte dans « Alertes » (compteur dans l'en-tête) avec deux choix : **Ajuster** (formulaire pré-rempli, rien n'est changé sans son accord) ou **Garder mon prix**. Sa page d'annonce affiche aussi le prix du marché. Seuils dans `app/market/analysis.py`.
+
+Pour un suivi hebdomadaire automatique : Planificateur de tâches Windows → lancer `scrap\scrape_marketplaces.py` puis `actualiser-marche.cmd`.
 
 ## Tests
 

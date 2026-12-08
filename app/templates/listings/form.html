@@ -4,103 +4,172 @@
 {% block title %}{{ "Modifier l'annonce" if listing else "Déposer une annonce" }}{% endblock %}
 
 {% block content %}
-<div class="container narrow">
-  <h1 class="page-title">{{ "Modifier l'annonce" if listing else "Déposer une annonce" }}</h1>
-  {% if errors %}<div class="flash flash-error">Corrigez les champs en rouge{% if not listing or errors.get('photos') %} et sélectionnez à nouveau vos photos{% endif %}.</div>{% endif %}
+<link rel="stylesheet" href="/static/css/seller.css?v=20261207-s1">
+<div class="seller-page">
+  <div class="sl-glow" aria-hidden="true"></div>
+  <div class="container">
 
-  <form method="post" enctype="multipart/form-data" class="form" data-listing-form
-        action="{{ '/annonces/' ~ listing.id ~ '/modifier' if listing else '/annonces/nouvelle' }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <header class="sl-hero sl-hero-form">
+      <div>
+        <p class="sl-kicker"><span aria-hidden="true">✦</span> {{ "MODIFIER VOTRE ANNONCE" if listing else "VENDRE SA VOITURE" }}</p>
+        <h1 class="page-title">{{ "Modifier l'annonce" if listing else "Déposer une annonce" }}</h1>
+        <p class="sl-lead">{{ "Mettez à jour les informations de votre voiture." if listing else "Quatre étapes, quelques minutes, et votre voiture est visible partout au Maroc." }}</p>
+      </div>
+    </header>
 
-    <fieldset class="panel">
-      <legend>Le véhicule</legend>
-      <div class="row-2">
-        {{ select("brand", "Marque", BRANDS, values, errors) }}
-        {{ input("model", "Modèle", values, errors, list="model-options", maxlength=60, autocomplete="off") }}
-        <datalist id="model-options"></datalist>
-      </div>
-      <div class="row-3">
-        {{ input("year", "Année", values, errors, type="number", min=1980, placeholder="2019") }}
-        {{ input("mileage_km", "Kilométrage (km)", values, errors, type="number", min=0, step=1, placeholder="85000") }}
-        {{ select("condition", "État", CONDITIONS, values, errors) }}
-      </div>
-      <div class="row-2">
-        {{ select("body_type", "Carrosserie", BODY_TYPES, values, errors, required=false) }}
-        {{ select("color", "Couleur", COLORS, values, errors, required=false) }}
-      </div>
-      <div class="row-2">
-        {{ select("fuel", "Carburant", FUELS, values, errors) }}
-        {{ select("gearbox", "Boîte de vitesses", GEARBOXES, values, errors) }}
-      </div>
-      <div class="row-2">
-        {{ input("fiscal_power", "Puissance fiscale (CV)", values, errors, type="number", required=false, min=1, max=60) }}
-        {{ input("horsepower", "Puissance (ch)", values, errors, type="number", required=false, min=30, max=2000) }}
-      </div>
-      <label class="checkbox">
-        <input type="checkbox" name="first_hand" {% if values.get('first_hand') == 'on' %}checked{% endif %}>
-        Première main
-      </label>
-    </fieldset>
+    {% if errors %}<div class="flash flash-error">Corrigez les champs en rouge{% if not listing or errors.get('photos') %} et sélectionnez à nouveau vos photos{% endif %}.</div>{% endif %}
 
-    <fieldset class="panel">
-      <legend>Prix et localisation</legend>
-      <div class="row-2">
-        {{ input("price_mad", "Prix (MAD)", values, errors, type="number", min=5000, step=500, placeholder="95000") }}
-        {{ select("city", "Ville", CITIES, values, errors) }}
-      </div>
+    <div class="sf-layout">
+      <form method="post" enctype="multipart/form-data" class="form sf-form" data-listing-form
+            action="{{ '/annonces/' ~ listing.id ~ '/modifier' if listing else '/annonces/nouvelle' }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
-      <div class="estimator" data-estimator>
-        <div class="estimator-head">
-          <div>
-            <p class="estimator-title">Estimation IA du prix</p>
-            <p class="hint">Calculée à partir de plus de 60 000 annonces du marché marocain.</p>
+        <fieldset class="panel sf-step" id="etape-vehicule" data-step>
+          <legend><span class="sf-num" aria-hidden="true">1</span> Le véhicule</legend>
+          <p class="sf-desc">Les informations principales, celles que les acheteurs regardent en premier.</p>
+          <div class="row-2">
+            {{ select("brand", "Marque", BRANDS, values, errors) }}
+            {{ input("model", "Modèle", values, errors, list="model-options", maxlength=60, autocomplete="off", placeholder="ex : Duster") }}
+            <datalist id="model-options"></datalist>
           </div>
-          <button type="button" class="btn btn-primary" data-estimate-btn>Estimer le prix</button>
-        </div>
-        <div class="estimator-result" data-estimate-result hidden aria-live="polite"></div>
-      </div>
-    </fieldset>
-
-    <fieldset class="panel">
-      <legend>L'annonce</legend>
-      {{ input("title", "Titre", values, errors, required=false, maxlength=120,
-               hint="Laissez vide pour un titre automatique : « Marque Modèle Année ».") }}
-      <div class="field{% if errors.get('description') %} has-error{% endif %}">
-        <label for="description">Description</label>
-        <textarea id="description" name="description" rows="7" required minlength="20" maxlength="5000"
-                  placeholder="État général, entretien (carnet, factures), options, raison de la vente…">{{ values.get('description', '') }}</textarea>
-        {{ field_error(errors, "description") }}
-      </div>
-    </fieldset>
-
-    <fieldset class="panel">
-      <legend>Photos</legend>
-      <p class="hint">Jusqu'à {{ MAX_PHOTOS }} photos (JPEG, PNG ou WebP, 5 Mo max chacune). La première sera la photo principale. Les annonces avec 8 photos ou plus reçoivent beaucoup plus de contacts.</p>
-
-      {% if listing and listing.photos %}
-      <div class="existing-photos">
-        {% for p in listing.photos %}
-          <label class="existing-photo">
-            <img src="{{ p.url }}" alt="Photo {{ loop.index }}">
-            <span><input type="checkbox" name="delete_photos" value="{{ p.id }}"> Supprimer</span>
+          <div class="row-3">
+            {{ input("year", "Année", values, errors, type="number", min=1980, placeholder="2019") }}
+            {{ input("mileage_km", "Kilométrage (km)", values, errors, type="number", min=0, step=1, placeholder="85000") }}
+            {{ select("condition", "État", CONDITIONS, values, errors) }}
+          </div>
+          <div class="row-2">
+            {{ select("body_type", "Carrosserie", BODY_TYPES, values, errors, required=false) }}
+            {{ select("color", "Couleur", COLORS, values, errors, required=false) }}
+          </div>
+          <div class="row-2">
+            {{ select("fuel", "Carburant", FUELS, values, errors) }}
+            {{ select("gearbox", "Boîte de vitesses", GEARBOXES, values, errors) }}
+          </div>
+          <div class="row-2">
+            {{ input("fiscal_power", "Puissance fiscale (CV)", values, errors, type="number", required=false, min=1, max=60) }}
+            {{ input("horsepower", "Puissance (ch)", values, errors, type="number", required=false, min=30, max=2000) }}
+          </div>
+          <label class="checkbox sf-switch">
+            <input type="checkbox" name="first_hand" {% if values.get('first_hand') == 'on' %}checked{% endif %}>
+            <span class="sf-switch-ui" aria-hidden="true"></span>
+            Première main
           </label>
-        {% endfor %}
-      </div>
-      {% endif %}
+        </fieldset>
 
-      <div class="field{% if errors.get('photos') %} has-error{% endif %}">
-        <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple data-photo-input
-               data-existing="{{ listing.photos|length if listing else 0 }}" data-max="{{ MAX_PHOTOS }}">
-        <div class="photo-preview" data-photo-preview></div>
-        {{ field_error(errors, "photos") }}
-      </div>
-    </fieldset>
+        <fieldset class="panel sf-step" id="etape-prix" data-step>
+          <legend><span class="sf-num" aria-hidden="true">2</span> Prix et localisation</legend>
+          <p class="sf-desc">Pas sûr du prix ? Demandez son avis à l'IA avant de publier.</p>
+          {% if suggested_price and listing %}
+          <p class="price-hint" role="status">📊 Prix suggéré d'après le marché : <strong>{{ suggested_price | mad }}</strong>
+            (prix actuel : {{ listing.price_mad | mad }}). Vérifiez-le, puis enregistrez pour l'appliquer.</p>
+          {% endif %}
+          <div class="row-2">
+            {{ input("price_mad", "Prix (MAD)", values, errors, type="number", min=5000, step=500, placeholder="95000") }}
+            {{ select("city", "Ville", CITIES, values, errors) }}
+          </div>
 
-    <div class="form-actions">
-      <a href="{{ '/annonces/' ~ listing.id if listing else '/' }}" class="btn btn-ghost">Annuler</a>
-      <button type="submit" class="btn btn-gold">{{ "Enregistrer" if listing else "Publier l'annonce" }}</button>
+          <div class="estimator sf-ai" data-estimator>
+            <div class="estimator-head">
+              <span class="sf-ai-icon" aria-hidden="true">✦</span>
+              <div>
+                <p class="estimator-title">Estimation IA du prix</p>
+                <p class="hint">Calculée à partir de plus de 60 000 annonces du marché marocain.</p>
+              </div>
+              <button type="button" class="btn btn-primary" data-estimate-btn>Estimer le prix</button>
+            </div>
+            <div class="estimator-result" data-estimate-result hidden aria-live="polite"></div>
+          </div>
+        </fieldset>
+
+        <fieldset class="panel sf-step" id="etape-annonce" data-step>
+          <legend><span class="sf-num" aria-hidden="true">3</span> L'annonce</legend>
+          <p class="sf-desc">Racontez votre voiture : une description complète inspire confiance.</p>
+          {{ input("title", "Titre", values, errors, required=false, maxlength=120,
+                   hint="Laissez vide pour un titre automatique : « Marque Modèle Année ».") }}
+          <div class="field{% if errors.get('description') %} has-error{% endif %}">
+            <label for="description">Description</label>
+            <textarea id="description" name="description" rows="7" required minlength="20" maxlength="5000"
+                      placeholder="État général, entretien (carnet, factures), options, raison de la vente…">{{ values.get('description', '') }}</textarea>
+            <p class="hint sf-counter" data-counter-for="description" aria-live="polite"></p>
+            {{ field_error(errors, "description") }}
+          </div>
+          <div class="sf-ideas" aria-label="Idées à ajouter à la description">
+            <span>Idées :</span>
+            {% for idea in ["Carnet d'entretien à jour", "Jamais accidentée", "Climatisation", "Caméra de recul", "Visite technique valide", "Pneus récents"] %}
+            <button type="button" class="sf-idea" data-idea="{{ idea }}">+ {{ idea }}</button>
+            {% endfor %}
+          </div>
+        </fieldset>
+
+        <fieldset class="panel sf-step" id="etape-photos" data-step>
+          <legend><span class="sf-num" aria-hidden="true">4</span> Photos</legend>
+          <p class="hint">Jusqu'à {{ MAX_PHOTOS }} photos (JPEG, PNG ou WebP, 5 Mo max chacune). La première sera la photo principale. Les annonces avec 8 photos ou plus reçoivent beaucoup plus de contacts.</p>
+
+          {% if listing and listing.photos %}
+          <div class="existing-photos">
+            {% for p in listing.photos %}
+              <label class="existing-photo">
+                <img src="{{ p.url }}" alt="Photo {{ loop.index }}">
+                <span><input type="checkbox" name="delete_photos" value="{{ p.id }}"> Supprimer</span>
+              </label>
+            {% endfor %}
+          </div>
+          {% endif %}
+
+          <div class="field{% if errors.get('photos') %} has-error{% endif %}">
+            <label class="sf-drop" data-dropzone>
+              <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple data-photo-input
+                     data-existing="{{ listing.photos|length if listing else 0 }}" data-max="{{ MAX_PHOTOS }}">
+              <span class="sf-drop-icon" aria-hidden="true">⇪</span>
+              <strong>Glissez vos photos ici</strong>
+              <span>ou <u>parcourez votre ordinateur</u></span>
+              <small data-drop-count></small>
+            </label>
+            <div class="photo-preview sf-previews" data-photo-preview></div>
+            {{ field_error(errors, "photos") }}
+          </div>
+        </fieldset>
+
+        <div class="form-actions sf-actions">
+          <div class="sf-progress" aria-hidden="true"><span data-progress-bar></span></div>
+          <span class="sf-progress-label" data-progress-label></span>
+          <a href="{{ '/annonces/' ~ listing.id if listing else '/' }}" class="btn btn-ghost">Annuler</a>
+          <button type="submit" class="btn btn-gold">{{ "Enregistrer" if listing else "Publier l'annonce" }}</button>
+        </div>
+      </form>
+
+      <aside class="sf-side" aria-label="Aperçu de l'annonce">
+        <div class="sf-sticky">
+          <nav class="sf-steps" aria-label="Étapes">
+            <a href="#etape-vehicule" data-step-link><span>1</span> Le véhicule</a>
+            <a href="#etape-prix" data-step-link><span>2</span> Prix et localisation</a>
+            <a href="#etape-annonce" data-step-link><span>3</span> L'annonce</a>
+            <a href="#etape-photos" data-step-link><span>4</span> Photos</a>
+          </nav>
+
+          <p class="sf-preview-label">Aperçu en direct</p>
+          <div class="card sf-preview" aria-hidden="true">
+            <div class="card-photo">
+              <img src="{{ listing.cover.url if listing and listing.cover else '/static/img/no-photo.svg' }}" alt="" data-preview-photo {% if not (listing and listing.cover) %}class="placeholder"{% endif %}>
+            </div>
+            <div class="card-body">
+              <p class="card-brand"><span data-preview="brand">Marque</span> <span data-preview="year">Année</span></p>
+              <h3 class="card-title" data-preview-title>Votre voiture</h3>
+              <div class="card-price" data-preview-price>— MAD</div>
+              <p class="card-specs"><span data-preview="mileage_km" data-suffix=" km">— km</span><span data-preview="fuel">Carburant</span><span data-preview="gearbox">Boîte</span></p>
+              <p class="card-meta"><span><span data-preview="city">Ville</span> · à l'instant</span><span class="card-arrow">Voir</span></p>
+            </div>
+          </div>
+          <ul class="sf-tips">
+            <li>Photographiez en plein jour, sous plusieurs angles.</li>
+            <li>Un prix proche de l'estimation IA se vend plus vite.</li>
+            <li>Vos coordonnées ne sont visibles que par les membres connectés.</li>
+          </ul>
+        </div>
+      </aside>
     </div>
-  </form>
+  </div>
 </div>
 <script>window.TAMAN_MODELS = {{ MODELS | tojson }};</script>
+<script src="/static/js/seller.js?v=20261207-s1" defer></script>
 {% endblock %}

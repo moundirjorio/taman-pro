@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from bson import ObjectId
 
+from .. import alerts
 from ..config import LISTINGS_PER_PAGE, MAX_PHOTOS
 from ..database import get_db
 from ..deps import get_current_user, get_owned_listing, object_id, require_user
@@ -180,14 +181,24 @@ async def listing_detail(listing_id: str, request: Request, db = Depends(get_db)
     owner = await db.users.find_one({"_id": listing["owner_id"]})
     listing_obj = ListingWrapper(listing, owner)
     similar = [ListingWrapper(s) for s in similar_raw]
+    watching = user is not None and not is_owner and await alerts.is_watching(db, user["_id"], listing["_id"])
 
-    return render(request, "listings/detail.html", listing=listing_obj, is_owner=is_owner, similar=similar)
+    return render(request, "listings/detail.html", listing=listing_obj, is_owner=is_owner, similar=similar,
+                  watching=watching)
 
 @router.get("/{listing_id}/modifier")
 async def edit_listing_page(listing_id: str, request: Request, db = Depends(get_db),
                            user: User = Depends(require_user)):
     listing = await get_owned_listing(db, listing_id, user)
-    return _form_page(request, listing, _listing_values(listing), {})
+    values = _listing_values(listing)
+    # Bouton « Ajuster à … » d'un conseil de prix : le prix suggéré est pré-rempli, rien n'est enregistré
+    suggested = request.query_params.get("prix", "")
+    if suggested.isdigit() and 5_000 <= int(suggested) <= 10_000_000:
+        values["price_mad"] = suggested
+    else:
+        suggested = None
+    return render(request, "listings/form.html", listing=ListingWrapper(listing), values=values, errors={},
+                  suggested_price=int(suggested) if suggested else None)
 
 @router.post("/{listing_id}/modifier")
 async def update_listing(listing_id: str, request: Request, db = Depends(get_db),
@@ -225,6 +236,7 @@ async def update_listing(listing_id: str, request: Request, db = Depends(get_db)
     if drop_unset:
         changes["$unset"] = drop_unset
     await db.listings.update_one({"_id": ObjectId(listing_id)}, changes)
+    await alerts.notify_price_change(db, {**listing, **data}, listing["price_mad"], data["price_mad"])
 
     for p in current_photos:
         if p.get("position") in to_delete_ids:

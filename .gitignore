@@ -7,3 +7,4 @@ uploads/
 .secret_key
 .env
 atlas-credentials.env
+orbital/

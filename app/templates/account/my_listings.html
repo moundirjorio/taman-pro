@@ -2,57 +2,108 @@
 {% block title %}Mes annonces{% endblock %}
 
 {% block content %}
-<div class="container">
-  <div class="page-head">
-    <h1 class="page-title">Mes annonces</h1>
-    <a href="/annonces/nouvelle" class="btn btn-gold">+ Nouvelle annonce</a>
-  </div>
+<link rel="stylesheet" href="/static/css/seller.css?v=20261207-s1">
+<div class="seller-page">
+  <div class="sl-glow" aria-hidden="true"></div>
+  <div class="container">
 
-  <div class="stats">
-    <div class="stat"><span class="stat-value">{{ stats.active }}</span><span class="stat-label">En ligne</span></div>
-    <div class="stat"><span class="stat-value">{{ stats.sold }}</span><span class="stat-label">Vendues</span></div>
-    <div class="stat"><span class="stat-value">{{ stats.views | num }}</span><span class="stat-label">Vues au total</span></div>
-  </div>
+    <header class="sl-hero">
+      <div>
+        <p class="sl-kicker"><span aria-hidden="true">✦</span> ESPACE VENDEUR</p>
+        <h1 class="page-title">Mes annonces</h1>
+        <p class="sl-lead">{% if user and user.full_name %}Bonjour {{ user.full_name.split(' ')[0] }}, voici{% else %}Voici{% endif %} où en sont vos voitures en vente.</p>
+      </div>
+      <a href="/annonces/nouvelle" class="btn btn-gold sl-cta"><span aria-hidden="true">＋</span> Nouvelle annonce</a>
+    </header>
 
-  {% if listings %}
-  <ul class="my-list">
-    {% for l in listings %}
-    <li class="my-item panel">
-      <a href="/annonces/{{ l.id }}" class="my-thumb">
-        <img src="{{ l.cover.url if l.cover else '/static/img/no-photo.svg' }}" alt="" {% if not l.cover %}class="placeholder"{% endif %}>
-      </a>
-      <div class="my-info">
-        <a href="/annonces/{{ l.id }}" class="my-title">{{ l.title }}</a>
-        <div class="card-price">{{ l.price_mad | mad }}</div>
-        {% if l.price_drop_pct %}
-          <p class="price-drop"><span class="price-drop-pill">↓ {{ l.price_drop_pct }} %</span> <s>{{ l.previous_price_mad | mad }}</s></p>
-        {% endif %}
-        <p class="muted small">
-          <span class="status status-{{ l.status }}">{{ 'En ligne' if l.status == 'active' else 'Vendue' }}</span>
-          · {{ l.views }} vue{{ 's' if l.views != 1 }} · publiée {{ l.created_at | timeago }}
-        </p>
+    {% set total_listings = stats.active + stats.sold %}
+    <div class="stats sl-stats">
+      <div class="stat sl-stat">
+        <span class="sl-stat-icon" aria-hidden="true">◉</span>
+        <span class="stat-value" data-count="{{ stats.active }}">{{ stats.active }}</span>
+        <span class="stat-label">En ligne</span>
       </div>
-      <div class="my-actions">
-        <a href="/annonces/{{ l.id }}/modifier" class="btn btn-ghost btn-sm">Modifier</a>
-        <form method="post" action="/annonces/{{ l.id }}/statut">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <input type="hidden" name="back" value="list">
-          <input type="hidden" name="status" value="{{ 'sold' if l.status == 'active' else 'active' }}">
-          <button class="btn btn-ghost btn-sm">{{ 'Marquer vendue' if l.status == 'active' else 'Remettre en ligne' }}</button>
-        </form>
-        <form method="post" action="/annonces/{{ l.id }}/supprimer" data-confirm="Supprimer définitivement « {{ l.title }} » ?">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button class="btn btn-danger-ghost btn-sm">Supprimer</button>
-        </form>
+      <div class="stat sl-stat">
+        <span class="sl-stat-icon" aria-hidden="true">✓</span>
+        <span class="stat-value" data-count="{{ stats.sold }}">{{ stats.sold }}</span>
+        <span class="stat-label">Vendues</span>
       </div>
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <div class="empty">
-    <p class="empty-title">Vous n'avez pas encore publié d'annonce.</p>
-    <a href="/annonces/nouvelle" class="btn btn-gold">Publier ma première annonce</a>
+      <div class="stat sl-stat">
+        <span class="sl-stat-icon" aria-hidden="true">◎</span>
+        <span class="stat-value" data-count="{{ stats.views }}">{{ stats.views | num }}</span>
+        <span class="stat-label">Vues au total</span>
+      </div>
+      <div class="stat sl-stat sl-stat-ring">
+        {% set rate = ((stats.sold / total_listings) * 100) | round | int if total_listings else 0 %}
+        <svg viewBox="0 0 44 44" class="sl-ring" aria-hidden="true">
+          <circle cx="22" cy="22" r="18" class="sl-ring-bg"/>
+          <circle cx="22" cy="22" r="18" class="sl-ring-fg" style="--rate: {{ rate }}"/>
+        </svg>
+        <span class="stat-value"><span data-count="{{ rate }}">{{ rate }}</span>&nbsp;%</span>
+        <span class="stat-label">Taux de vente</span>
+      </div>
+    </div>
+
+    {% if listings %}
+    <div class="sl-toolbar">
+      <div class="sl-tabs" role="tablist" aria-label="Filtrer mes annonces">
+        <button type="button" class="sl-tab is-active" data-filter="all" role="tab" aria-selected="true">Toutes <span>{{ total_listings }}</span></button>
+        <button type="button" class="sl-tab" data-filter="active" role="tab" aria-selected="false">En ligne <span>{{ stats.active }}</span></button>
+        <button type="button" class="sl-tab" data-filter="sold" role="tab" aria-selected="false">Vendues <span>{{ stats.sold }}</span></button>
+      </div>
+      <p class="sl-hint">Astuce : une annonce avec 8 photos ou plus reçoit beaucoup plus de contacts.</p>
+    </div>
+
+    <ul class="my-list sl-grid">
+      {% for l in listings %}
+      <li class="my-item sl-card{% if l.status == 'sold' %} is-sold{% endif %}" data-status="{{ l.status }}">
+        <a href="/annonces/{{ l.id }}" class="my-thumb sl-photo">
+          <img src="{{ l.cover.url if l.cover else '/static/img/no-photo.svg' }}" alt="" loading="lazy" {% if not l.cover %}class="placeholder"{% endif %}>
+          <span class="sl-badge status status-{{ l.status }}">{{ 'En ligne' if l.status == 'active' else 'Vendue' }}</span>
+          <span class="sl-views" title="Nombre de vues"><span aria-hidden="true">◎</span> {{ l.views }}</span>
+        </a>
+        <div class="my-info sl-body">
+          <p class="sl-meta">{{ l.brand }}{% if l.year %} · {{ l.year }}{% endif %}{% if l.city %} · {{ l.city }}{% endif %}</p>
+          <a href="/annonces/{{ l.id }}" class="my-title sl-title">{{ l.title }}</a>
+          <div class="card-price sl-price">{{ l.price_mad | mad }}</div>
+          {% if l.price_drop_pct %}
+            <p class="price-drop"><span class="price-drop-pill">↓ {{ l.price_drop_pct }} %</span> <s>{{ l.previous_price_mad | mad }}</s></p>
+          {% endif %}
+          <p class="muted small sl-sub">{{ l.views }} vue{{ 's' if l.views != 1 }} · publiée {{ l.created_at | timeago }}</p>
+        </div>
+        <div class="my-actions sl-actions">
+          <a href="/annonces/{{ l.id }}/modifier" class="sl-action"><span aria-hidden="true">✎</span> Modifier</a>
+          <form method="post" action="/annonces/{{ l.id }}/statut">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="back" value="list">
+            <input type="hidden" name="status" value="{{ 'sold' if l.status == 'active' else 'active' }}">
+            <button class="sl-action sl-action-main"><span aria-hidden="true">{{ '✓' if l.status == 'active' else '↺' }}</span> {{ 'Marquer vendue' if l.status == 'active' else 'Remettre en ligne' }}</button>
+          </form>
+          <form method="post" action="/annonces/{{ l.id }}/supprimer" data-confirm="Supprimer définitivement « {{ l.title }} » ?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="sl-action sl-action-danger" aria-label="Supprimer « {{ l.title }} »" title="Supprimer"><span aria-hidden="true">🗑</span><span class="sl-sr">Supprimer</span></button>
+          </form>
+        </div>
+      </li>
+      {% endfor %}
+      <li class="sl-card sl-add">
+        <a href="/annonces/nouvelle">
+          <span class="sl-add-icon" aria-hidden="true">＋</span>
+          <strong>Vendre une autre voiture</strong>
+          <span>Publiez une annonce en quelques minutes</span>
+        </a>
+      </li>
+    </ul>
+    <p class="sl-empty-filter" hidden>Aucune annonce dans cette catégorie.</p>
+    {% else %}
+    <div class="empty sl-empty">
+      <div class="sl-empty-art" aria-hidden="true"><span></span><span></span><span></span></div>
+      <p class="empty-title">Vous n'avez pas encore publié d'annonce.</p>
+      <p class="muted">Ajoutez quelques photos et une description : votre voiture sera visible partout au Maroc.</p>
+      <a href="/annonces/nouvelle" class="btn btn-gold">Publier ma première annonce</a>
+    </div>
+    {% endif %}
   </div>
-  {% endif %}
 </div>
+<script src="/static/js/seller.js?v=20261207-s1" defer></script>
 {% endblock %}

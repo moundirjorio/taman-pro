@@ -31,21 +31,21 @@
     {% if l.cover %}
       <img src="{{ l.cover.url }}" alt="{{ l.title }}" loading="lazy">
     {% else %}
-      <img src="/static/img/no-photo.svg" alt="" class="placeholder">
-      <span class="no-photo-label">Photos à venir</span>
+      <div class="vehicle-placeholder" aria-hidden="true"><span class="placeholder-brand">{{ l.brand | upper }}</span><img src="/static/img/vehicle-outline.svg" alt=""><span class="placeholder-model">{{ l.model }}</span></div>
+      <span class="no-photo-label">Photo non fournie</span>
     {% endif %}
     {% if l.status == 'sold' %}<span class="badge badge-sold">Vendu</span>{% endif %}
     {% if l.photos|length > 1 %}<span class="photo-count">📷 {{ l.photos|length }}</span>{% endif %}
   </div>
   <div class="card-body">
-    <p class="card-brand">{{ l.brand }} <span>{{ l.year }}</span></p>
+    <p class="card-brand">{{ l.brand }} <span>{{ l.body_type if l.body_type else 'Occasion' }}</span></p>
     <h3 class="card-title">{{ l.title }}</h3>
     <div class="card-price">{{ l.price_mad | mad }}</div>
     {% if l.price_drop_pct %}
       <p class="price-drop"><span class="price-drop-pill">↓ {{ l.price_drop_pct }} %</span> <s>{{ l.previous_price_mad | mad }}</s></p>
     {% endif %}
     <p class="card-specs"><span>{{ l.year }}</span><span>{{ l.mileage_km | num }} km</span><span>{{ l.fuel }}</span><span>{{ l.gearbox }}</span></p>
-    <p class="card-meta"><span>{{ l.city }} · {{ l.created_at | timeago }}</span><span class="card-arrow" aria-hidden="true">↗</span></p>
+    <p class="card-meta"><span>{{ l.city }} · {{ l.created_at | timeago }}</span><span class="card-arrow">Voir</span></p>
   </div>
 </a>
 {%- endmacro %}

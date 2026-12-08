@@ -21,6 +21,8 @@ def fmt_mad(value: int | None) -> str:
 
 
 def timeago(dt: datetime) -> str:
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     seconds = int((now - dt).total_seconds())
     if seconds < 60:
@@ -60,6 +62,7 @@ def render(request: Request, name: str, status_code: int = 200, **context):
         name,
         {
             "user": getattr(request.state, "user", None),
+            "unread_alerts": getattr(request.state, "unread_alerts", 0),
             "csrf_token": get_csrf_token(request),
             "flashes": request.session.pop("flashes", []),
             **context,

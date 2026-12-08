@@ -2,8 +2,7 @@
 (function () {
   "use strict";
   var saved = null;
-  try { saved = localStorage.getItem("taman-theme"); } catch (_) {}
-  var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  try { saved = localStorage.getItem("taman-future-theme"); } catch (_) {}
   document.documentElement.dataset.theme = saved === "light" || saved === "dark"
-    ? saved : (dark ? "dark" : "light");
+    ? saved : "dark";
 })();

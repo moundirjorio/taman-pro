@@ -5,23 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Voitures d'occasion au Maroc{% endblock %} · Taman Pro</title>
   <meta name="description" content="Taman Pro — achetez et vendez votre voiture d'occasion au Maroc en toute confiance.">
-  <link rel="icon" href="/static/img/logo.svg?v=20261014-2" type="image/svg+xml">
+  <link rel="icon" href="/static/img/logo.svg?v=20261207-4" type="image/svg+xml">
   <meta name="color-scheme" content="light dark">
-  <script src="/static/js/theme.js?v=20261014-2"></script>
-  <link rel="stylesheet" href="/static/css/style.css?v=20261014-2">
+  <script src="/static/js/theme.js?v=20261207-3"></script>
+  <link rel="stylesheet" href="/static/css/style.css?v=20261207-3">
+  <link rel="stylesheet" href="/static/css/drive.css?v=20261207-4">
+  <link rel="stylesheet" href="/static/css/alerts.css?v=20261208-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Aller au contenu</a>
   <header class="topbar">
     <div class="container topbar-inner">
-      <a href="/" class="logo" aria-label="Taman Pro — accueil"><img src="/static/img/logo.svg?v=20261014-2" width="34" height="34" alt="">TAMAN<span>PRO</span></a>
-      <nav class="nav" aria-label="Navigation principale">
+      <a href="/" class="logo brand-drive" aria-label="Taman Pro — accueil"><img src="/static/img/logo.svg?v=20261207-4" width="44" height="44" alt=""><span class="brand-wordmark"><strong>TAMAN<span>PRO</span></strong><small>L’AUTOMOBILE, AUTREMENT.</small></span></a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="main-nav">Menu</button>
+      <nav id="main-nav" class="nav" aria-label="Navigation principale">
         <button type="button" class="theme-toggle" aria-label="Basculer le mode sombre" aria-pressed="false">
           <span class="theme-icon" aria-hidden="true">☾</span>
           <span class="theme-label">Mode sombre</span>
         </button>
-        <a href="/#annonces" class="nav-link nav-browse">Explorer les annonces</a>
+        <a href="/#annonces" class="nav-link nav-browse">Acheter une voiture</a>
+        <a href="/estimation" class="nav-link">Estimation IA <span class="nav-badge">✧</span></a>
         {% if user %}
+          <a href="/alertes" class="nav-link nav-alerts"{% if unread_alerts %} aria-label="Alertes de prix, {{ unread_alerts }} non lue{{ 's' if unread_alerts > 1 }}"{% endif %}>Alertes{% if unread_alerts %} <span class="alert-count" aria-hidden="true">{{ unread_alerts if unread_alerts < 100 else '99+' }}</span>{% endif %}</a>
           <a href="/mes-annonces" class="nav-link">Mes annonces</a>
           <a href="/compte" class="nav-link">Mon compte</a>
           <form method="post" action="/logout" class="inline">
@@ -51,11 +56,11 @@
 
   <footer class="footer">
     <div class="container footer-inner">
-      <span class="logo logo-sm">TAMAN<span>PRO</span></span>
-      <span>Votre prochaine histoire commence sur la route.<br><span class="small">Achat & vente automobile au Maroc · Projet étudiant 2025/2026</span></span>
-    </div>
+      <a href="/" class="logo brand-drive" aria-label="Taman Pro — accueil"><img src="/static/img/logo.svg?v=20261207-4" width="44" height="44" alt=""><span class="brand-wordmark"><strong>TAMAN<span>PRO</span></strong><small>L’AUTOMOBILE, AUTREMENT.</small></span></a>
+      <span>Votre prochaine histoire commence sur la route.<br><span class="small">Achat & vente automobile au Maroc</span></span>
+    <div class="footer-links"><a href="/#annonces">Les annonces</a><a href="/estimation">Estimation IA</a><a href="/compte">Mon espace</a></div></div>
   </footer>
 
-  <script src="/static/js/app.js?v=20261104-1" defer></script>
+  <script src="/static/js/app.js?v=20261208-1" defer></script>
 </body>
 </html>

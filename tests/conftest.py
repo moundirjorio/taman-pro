@@ -48,9 +48,55 @@ def create_listing(client: TestClient, photos: int = 1, **overrides) -> str:
 @pytest.fixture(scope="session", autouse=True)
 def _drop_test_database():
     yield
+    if os.getenv("TAMAN_TEST_MEMORY") == "1":
+        return
     from pymongo import MongoClient
     with MongoClient(os.environ["MONGODB_URL"]) as mongo:
         mongo.drop_database(mongo.get_database().name)
+
+
+@pytest.fixture(autouse=True)
+def memory_backend(monkeypatch):
+    """Opt-in isolated backend for development without a local MongoDB server.
+
+    Keeps real routes and upload validation; replaces MongoDB and GridFS I/O only.
+    """
+    if os.getenv("TAMAN_TEST_MEMORY") != "1":
+        return
+    from mongomock.collection import BulkOperationBuilder
+    from mongomock_motor import AsyncMongoMockClient
+    from app import database, main, photos
+
+    # pymongo ≥ 4.11 passe sort= aux UpdateOne de bulk_write ; mongomock 4.3 (dernière version) ne le connaît pas
+    add_update = BulkOperationBuilder.add_update
+
+    def add_update_without_sort(self, *args, sort=None, **kwargs):
+        assert sort is None, "tri dans bulk_write non pris en charge par mongomock"
+        return add_update(self, *args, **kwargs)
+
+    monkeypatch.setattr(BulkOperationBuilder, "add_update", add_update_without_sort)
+
+    async def connect():
+        database.db.client = AsyncMongoMockClient()
+        database.db.db = database.db.client.taman_test
+
+    files = {}
+
+    async def store(filename, data):
+        files[filename] = (data, photos.CONTENT_TYPES[filename.rsplit('.', 1)[-1]])
+
+    async def load(filename):
+        return files.get(filename)
+
+    async def delete(filename):
+        files.pop(filename, None)
+
+    monkeypatch.setattr(main, "connect_to_mongo", connect)
+    monkeypatch.setattr(photos, "store_photo_bytes", store)
+    monkeypatch.setattr(photos, "load_photo", load)
+    monkeypatch.setattr(main, "load_photo", load)
+    monkeypatch.setattr(photos, "delete_photo_file", delete)
+    monkeypatch.setattr(main.listings, "delete_photo_file", delete)
 
 
 @pytest.fixture

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import input, select %}
+{% block title %}Estimez votre voiture{% endblock %}
+{% block content %}
+<div class="container estimate-layout">
+  <div class="estimate-intro"><p class="section-kicker">TAMAN INTELLIGENCE</p><h1>Votre voiture.<br>Sa valeur.<br><span>En toute clarté.</span></h1><p>Décrivez votre véhicule et obtenez une estimation du marché marocain, accompagnée d’une fourchette de prix.</p><div class="estimate-note">Une aide pour fixer votre prix. L’état réel, l’entretien et les équipements peuvent faire varier la valeur du véhicule.</div></div>
+  <form class="form panel estimate-form" onsubmit="return false">
+    <h2>Parlons de votre voiture</h2><p class="muted">Quelques détails pour une estimation plus pertinente.</p>
+    <div class="row-2">
+      {{ select('brand', 'Marque', BRANDS, {}, {}) }}
+      {{ input('model', 'Modèle', {}, {}, list='model-options', maxlength=60) }}
+      <datalist id="model-options"></datalist>
+      {{ input('year', 'Année', {}, {}, type='number', min=1980, max=current_year+1, placeholder='2020') }}
+      {{ input('mileage_km', 'Kilométrage (km)', {}, {}, type='number', min=0, max=1500000, placeholder='75000') }}
+      {{ select('fuel', 'Carburant', FUELS, {}, {}) }}
+      {{ select('gearbox', 'Boîte de vitesses', GEARBOXES, {}, {}) }}
+      {{ select('condition', 'État', CONDITIONS, {}, {}, required=false) }}
+      {{ select('city', 'Ville', CITIES, {}, {}, required=false) }}
+    </div>
+    <div class="estimator" data-estimator>
+      <button class="btn btn-gold btn-block" type="button" data-estimate-btn>Estimer le prix</button>
+      <div class="estimator-result" data-estimate-result hidden aria-live="polite"></div>
+    </div>
+    <noscript><p>Activez JavaScript pour calculer votre estimation.</p></noscript>
+  </form>
+</div>
+<script>window.TAMAN_MODELS = {{ MODELS | tojson }};</script>
+{% endblock %}
