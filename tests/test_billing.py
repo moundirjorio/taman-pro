@@ -189,3 +189,7 @@ def test_offers_page_is_public(client):
     from app.templating import fmt_number
     page = client.get("/offres").text
     assert ">990<" in page and f">{fmt_number(1990)}<" in page and ">49<" in page
+
+
+def test_health_check(client):
+    assert client.get("/sante").json() == {"ok": True}

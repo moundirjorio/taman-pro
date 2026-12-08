@@ -1,0 +1,23 @@
+# Lance les tests à chaque pull request et à chaque push sur main (base MongoDB en mémoire, jamais Atlas).
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+        env:
+          TAMAN_TEST_MEMORY: "1"

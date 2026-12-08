@@ -1,0 +1,45 @@
+# Agent d'alertes par e-mail, gratuit : toutes les 30 minutes, GitHub envoie par Gmail les nouvelles alertes
+# (Render gratuit bloque l'envoi par SMTP). Un échec d'envoi fait échouer le passage : GitHub vous prévient.
+#
+# Secrets à créer dans GitHub (Settings -> Secrets and variables -> Actions) :
+#   MONGODB_URL          URI Atlas complète avec le nom de la base (la même que sur Render)
+#   EMAIL_ADDRESS        adresse Gmail d'envoi
+#   EMAIL_APP_PASSWORD   mot de passe d'application Google (16 caractères)
+#   SITE_URL             adresse du site en ligne, pour les liens des e-mails (ex. https://taman-pro.onrender.com)
+#
+# Les tâches planifiées ne tournent que depuis la branche par défaut (main). Bouton « Run workflow » pour un envoi immédiat.
+name: Alertes par e-mail
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: alertes-email
+  cancel-in-progress: false
+
+jobs:
+  envoyer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Seulement le code de l'application, sans le modèle de prix (57 Mo) : passage plus rapide
+          sparse-checkout: |
+            /app/
+            !/app/pricing/model/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Bibliothèques de l'agent (sans le modèle de prix)
+        run: pip install "fastapi>=0.115" "jinja2>=3.1" "motor>=3.7,<4" "bcrypt>=4.2" "email-validator>=2.2" "python-multipart>=0.0.9"
+      - name: Envoi des alertes
+        run: python -m app.agent.send
+        env:
+          MONGODB_URL: ${{ secrets.MONGODB_URL }}
+          EMAIL_ADDRESS: ${{ secrets.EMAIL_ADDRESS }}
+          EMAIL_APP_PASSWORD: ${{ secrets.EMAIL_APP_PASSWORD }}
+          SITE_URL: ${{ secrets.SITE_URL }}

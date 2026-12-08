@@ -1,0 +1,29 @@
+# Mise en ligne sur Render (offre gratuite) : Render lit ce fichier depuis GitHub et redéploie le site
+# à chaque push sur main. Les secrets (sync: false) se saisissent dans le tableau de bord Render, jamais ici.
+services:
+  - type: web
+    name: taman-pro
+    runtime: python
+    plan: free
+    region: frankfurt  # la plus proche du Maroc
+    branch: main
+    autoDeploy: true
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
+    healthCheckPath: /sante
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      # URI Atlas complète avec le nom de la base : mongodb+srv://utilisateur:motdepasse@cluster…/taman_pro?…
+      - key: MONGODB_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: HTTPS_ONLY
+        value: "1"
+      # Render gratuit bloque l'envoi par SMTP : les e-mails partent de GitHub Actions (.github/workflows/alertes-email.yml)
+      - key: EMAIL_INSTANT
+        value: "0"
+      # Coordonnées de paiement affichées aux clients des offres Pro (RIB, numéro CashPlus…)
+      - key: TAMAN_PAYMENT_INFO
+        sync: false

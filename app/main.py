@@ -53,6 +53,13 @@ app.include_router(account.router)
 app.include_router(api.router)
 
 
+@app.get("/sante", include_in_schema=False)
+async def health():
+    """Contrôle de l'hébergeur : le site répond et la base aussi."""
+    await get_db().command("ping")
+    return {"ok": True}
+
+
 @app.get("/estimation")
 async def estimation_page(request: Request, user=Depends(get_current_user)):
     from datetime import date

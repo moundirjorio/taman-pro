@@ -157,6 +157,17 @@ Gratuit pour les particuliers ; les professionnels paient pour l'audience (`app/
 
 **Espace Pro (`/pro/statistiques`) :** vues par jour sur 14 jours et par annonce sur 7 et 30 jours ; avec Pro Plus, le prix de chaque voiture face à l'estimation du modèle.
 
+## Mise en ligne (GitHub + Render, gratuit)
+
+Le code reste sur GitHub ; **Render** héberge le site et le redéploie à chaque push sur `main` (`render.yaml`). **GitHub Actions** lance les tests à chaque pull request (`.github/workflows/tests.yml`) et envoie les alertes par e-mail toutes les 30 minutes (`.github/workflows/alertes-email.yml`), car Render gratuit bloque l'envoi par SMTP.
+
+1. **Atlas** → Network Access → autoriser `0.0.0.0/0` (Render et GitHub n'ont pas d'adresse fixe ; l'accès reste protégé par le mot de passe).
+2. **Render** → New → Blueprint → choisir ce dépôt. Saisir `MONGODB_URL` (URI Atlas **avec** le nom de la base, ex. `…mongodb.net/taman_pro?retryWrites=true&w=majority`) et, si besoin, `TAMAN_PAYMENT_INFO`. `SECRET_KEY` est générée par Render.
+3. **GitHub** → Settings → Secrets and variables → Actions : `MONGODB_URL`, `EMAIL_ADDRESS`, `EMAIL_APP_PASSWORD`, `SITE_URL` (adresse Render du site).
+4. Fusionner dans `main` : Render déploie, les e-mails partent toutes les 30 minutes.
+
+Limites de l'offre gratuite : le site s'endort après 15 minutes sans visite (environ une minute pour se réveiller) ; e-mails toutes les 30 minutes au lieu d'immédiatement. Le prix du marché (`actualiser-marche.cmd`) reste lancé depuis un PC, car il dépend du scraper.
+
 ## Tests
 
 Les tests utilisent une base jetable sur un MongoDB **local** (jamais la base Atlas), supprimée à la fin :
