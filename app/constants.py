@@ -43,6 +43,12 @@ GEARBOXES = ["Manuelle", "Automatique"]
 CONDITIONS = ["Neuf", "Excellent", "Très bon", "Bon", "Correct", "Endommagé", "Pour pièces"]
 BODY_TYPES = ["Citadine", "Berline", "Break", "SUV", "4x4", "Monospace", "Coupé", "Cabriolet", "Pick-up", "Utilitaire"]
 COLORS = ["Blanc", "Noir", "Gris", "Argent", "Bleu", "Rouge", "Beige", "Marron", "Vert", "Jaune", "Orange", "Autre"]
+ORIGINS = ["WW au Maroc", "Dédouanée", "Importée neuve", "Non dédouanée"]
+EQUIPMENT = [
+    "ABS", "ESP", "Airbags", "Climatisation", "Vitres électriques", "Fermeture centralisée", "Régulateur de vitesse",
+    "Limiteur de vitesse", "Radar de recul", "Caméra de recul", "Ordinateur de bord", "CD/MP3/Bluetooth", "Navigation GPS",
+    "Jantes aluminium", "Intérieur cuir", "Toit ouvrant",
+]
 
 SORTS = {
     "recent": "Plus récentes",

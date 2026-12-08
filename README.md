@@ -35,7 +35,7 @@ Plateforme d'achat-vente de voitures d'occasion au Maroc. Cette version couvre l
 
 ## Stack
 
-FastAPI · SQLAlchemy 2 · Jinja2 · SQLite en développement (PostgreSQL en production) · bcrypt · sessions signées
+FastAPI · MongoDB Atlas (Motor, photos dans GridFS) · Jinja2 · bcrypt · sessions signées
 
 ## Lancer le projet (Windows / PowerShell)
 
@@ -44,6 +44,8 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
+# Connexion à la base : une ligne dans atlas-credentials.env (fichier ignoré par git)
+#   MONGODB_URI=mongodb+srv://utilisateur:motdepasse@cluster.xxxxx.mongodb.net/
 python -m app.seed                      # (optionnel) 15 annonces de démo
 uvicorn app.main:app --reload --port 8010
 ```
@@ -52,18 +54,47 @@ Ouvrir http://127.0.0.1:8010. Compte de démo : `demo@tamanpro.ma` / `demo1234`.
 
 ## Estimation du prix (IA)
 
-**Régression linéaire** (ridge) sur le logarithme du prix, entraînée sur `cars_dataframe(in).csv` (~64 000 annonces exploitables après nettoyage). Chaque caractéristique multiplie le prix par un facteur fixe (ex. Dacia ×0,72, boîte automatique ×1,08 par rapport à la moyenne). Le code est dans `app/pricing/` et les coefficients dans `app/pricing/model/linear_model.json`.
+Modèles **LightGBM** (gradient boosting) entraînés sur les deux CSV de `scrap/` pour prédire le log du prix : `cars_dataframe(in).csv` (~60 000 annonces retenues, marché 2024) et `marketplace_listings.csv` (~16 000 annonces collectées par `scrap/` en 2026). L'année du marché fait partie des caractéristiques : le modèle apprend l'écart de prix entre les deux périodes et estime toujours au prix du marché le plus récent. Le code est dans `app/pricing/` et les modèles entraînés dans `app/pricing/model/`. Les anciens modèles sont conservés dans `pricing_xgboost_backup/`, `pricing_mlp_backup/` et `pricing_lightgbm_backup/`.
 
 ```powershell
-python -m app.pricing.train                   # réentraîner (≈ 10 s), ou : python -m app.pricing.train autre.csv
+python -m app.pricing.train                   # réentraîner (environ 5 minutes), ou : python -m app.pricing.train autre.csv autre_marketplace.csv
 ```
 
-- **Colonnes du modèle** : année et kilométrage (avec leur carré), puissance fiscale, première main, plus une colonne 0/1 par marque, modèle, carburant, boîte, état et ville. Une marque, un modèle (moins de 5 annonces) ou une ville (moins de 20) inconnus sont simplement ignorés : un modèle inconnu est estimé à partir de sa marque.
-- **Fourchette** : écarts réellement observés entre prix et estimation (15ᵉ et 85ᵉ centiles), plus larges quand la fiabilité est faible.
+Chaque problème a sa solution, retenue parce qu'elle a gagné à l'essai sur des voitures jamais vues :
 
-- **Caractéristiques utilisées** : marque, modèle, année, kilométrage, carburant, boîte, puissance fiscale, état, première main, ville.
+| Problème | Solution |
+|---|---|
+| Prix aberrants (prix d'appel, mensualités, `1 111 111`…) | Prix en centimes corrigés (`3 000 000` → 30 000 MAD), prix qu'aucune voiture comparable ne confirme écartés de l'entraînement, erreur de Huber étroite |
+| Kilométrages impossibles | Deviennent inconnus plutôt que faux (`999 999`, 2 000 km sur une voiture de 15 ans) |
+| Une même voiture sous plusieurs noms | Table de noms dans `features.py` : `Golf 7` → `Golf` (l'année distingue les générations), `19` → `R19`, marques en code (`73` → Abarth). Finitions reconnues : `C 220 d` → Classe C, `320d` → Série 3 |
+| Prix illogiques | Plus de kilomètres ou d'âge ne rend jamais une voiture plus chère, plus de puissance jamais moins chère (règles imposées au modèle). L'année est remise en ordre à l'estimation jusqu'à 25 ans ; au-delà, une voiture de collection peut valoir plus qu'une récente |
+| Modèle absent ou trop rare (moins de 5 annonces) | Modèle dédié, sans le nom du modèle, évalué sur des modèles entièrement cachés. Fiabilité toujours faible. Un nom qui ne fait que commencer comme un modèle connu reste inconnu (BMW « X » n'est pas traité comme un X1) |
+| Marque absente des données ou « Autre » | Pas d'estimation : `POST /api/estimate` répond 422 avec un message |
+| Champs facultatifs laissés vides | Le modèle s'entraîne sur chaque annonce avec et sans ces champs, et reste bon dans les deux cas |
+| Fourchette trop étroite sur les voitures chères | Quantiles 15 et 85 pour la forme, calibrés sur les annonces 2026 pour que 70 % des prix réels y tombent |
+| Fiabilité qui ne disait pas grand-chose | Haute, moyenne ou faible selon la largeur de la fourchette et le nombre d'annonces de la même voiture (modèle, carburant, boîte, à 2 ans près) |
+
+- **Caractéristiques utilisées** : marque, modèle, année, âge, année du marché, kilométrage, carburant, boîte, puissance fiscale (obligatoire pour estimer), état, première main. En option : origine et équipements, acceptés par `POST /api/estimate` mais pas encore demandés dans le formulaire.
+- **Essayé sans gain** : XGBoost, CatBoost, mélange de plusieurs modèles, prix des annonces comparables en entrée, nombre de portes.
+- **Ville non utilisée** : à voiture égale, elle ne change le prix que de -2 à +4 %, et le modèle était un peu moins précis avec elle.
 - **Pas encore utilisées** : couleur, carrosserie et puissance (ch). Elles sont saisies et enregistrées avec l'annonce, mais le CSV ne contient pas ces colonnes. Si un futur CSV contient `Color`, `Body Type` ou `Horsepower`, le script d'entraînement les prend en compte automatiquement.
-- **Précision** (sur 15 % des données gardées de côté) : erreur médiane de 11 %, 74 % des estimations à moins de 20 % du prix réel. La fourchette affichée contient le vrai prix dans environ 70 % des cas. Le détail est dans `app/pricing/model/linear_model.json` (`metrics`).
+
+**Précision** mesurée sur 2 319 voitures du marché 2026 mises de côté avant tout essai, sans doublon d'une voiture dans l'entraînement, aux prix tels que publiés. Ce sont des prix demandés, pas des prix de vente. Le modèle livré a ensuite été réentraîné sur toutes les annonces ; ses métriques de validation sont dans `app/pricing/model/meta.json`.
+
+| | Formulaire actuel | Avec origine et équipements |
+|---|---|---|
+| Erreur médiane | 8,1 % | 7,4 % |
+| Estimations à moins de 10 % du prix réel | 58,6 % | 60,6 % |
+| Estimations à moins de 20 % du prix réel | 82,8 % | 84,0 % |
+| Prix réel dans la fourchette | 72,2 % | 71,3 % |
+
+| Fiabilité affichée | Part des estimations | Erreur médiane | À moins de 20 % du prix réel |
+|---|---|---|---|
+| Haute | 53 % | 6,2 % | 92,5 % |
+| Moyenne | 34 % | 10,4 % | 79,3 % |
+| Faible | 13 % | 19,7 % | 51,6 % |
+
+Sur un modèle absent des données, l'erreur médiane est de 15,5 %. Les voitures de plus de 500 000 MAD restent les moins bien estimées : erreur médiane d'environ 22 %, en partie à cause de prix aberrants dans cette tranche.
 
 ## Alertes de prix
 
@@ -76,6 +107,8 @@ python -m app.market.refresh              # ou double-clic sur actualiser-marche
 python -m app.market.refresh --dry-run    # simulation : affiche les alertes sans rien écrire
 ```
 
+Le modèle LightGBM prend environ 30 ms par voiture : l'estimation de chaque annonce du marché est donc gardée dans `market_ads` et calculée une seule fois (refaite automatiquement après un réentraînement). Le premier lancement prend environ 8 minutes, les suivants seulement le temps d'estimer les nouvelles annonces. `--dry-run` n'enregistre rien, donc recalcule tout à chaque fois.
+
 1. **Import** du CSV du scraper dans `market_ads`, avec la date de chaque prix (doublons et prix hors 10 000 – 5 000 000 MAD écartés).
 2. **Prix du marché** sur les 30 jours qui précèdent le dernier scrape, par type de voiture (modèle + tranche de 3 ans, sinon modèle, sinon marque ; 15 annonces minimum), enregistré dans `market_snapshots`. L'évolution compare aux 30 jours précédents, en rapport prix réel / estimation du modèle pour ne pas confondre « plus de voitures récentes cette semaine » et « hausse du marché ».
 3. **Prix du marché de chaque annonce en ligne** : prix médian d'au moins 5 annonces comparables (même modèle, année ±1, kilométrage proche) ; sinon estimation du modèle corrigée par le marché du même modèle (jamais de la marque seule).
@@ -87,18 +120,23 @@ Pour un suivi hebdomadaire automatique : Planificateur de tâches Windows → la
 
 ## Tests
 
+Les tests utilisent une base jetable sur un MongoDB **local** (jamais la base Atlas), supprimée à la fin :
+
 ```powershell
+docker run -d -p 27017:27017 --name taman-mongo mongo   # ou MongoDB Community installé localement
 pip install -r requirements-dev.txt
 pytest
 ```
+
+Autre serveur : `TEST_MONGODB_URL=mongodb://hôte:27017/taman_test`.
 
 ## Configuration (variables d'environnement)
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `DATABASE_URL` | `sqlite:///taman.db` | ex. `postgresql+psycopg://user:mdp@localhost/taman` (décommenter `psycopg` dans `requirements.txt`) |
+| `MONGODB_URL` | lue dans `atlas-credentials.env`, sinon `mongodb://localhost:27017/taman_pro` | URI MongoDB complète, nom de base inclus ; prioritaire sur le fichier |
+| `UPLOAD_DIR` | `uploads/` | anciennes photos locales, envoyées dans GridFS par `python -m app.migrate_photos` |
 | `SECRET_KEY` | générée dans `.secret_key` | clé de signature des sessions, **obligatoire en production** |
-| `UPLOAD_DIR` | `uploads/` | dossier des photos |
 | `HTTPS_ONLY` | `0` | mettre `1` en production (cookie de session envoyé uniquement en HTTPS) |
 
 ## Structure
@@ -106,10 +144,11 @@ pytest
 ```
 app/
   main.py          application, middlewares, gestion des erreurs
-  models.py        User, Listing, ListingPhoto
+  database.py      connexion MongoDB (Motor)
+  models.py        schémas User, Listing, ListingPhoto
   forms.py         validation des formulaires
   search.py        filtres et recherche (partagés entre les pages et l'API)
-  photos.py        upload (vérification du vrai format de l'image, 5 Mo max)
+  photos.py        upload vers GridFS (vérification du vrai format de l'image, 5 Mo max)
   security.py      mots de passe (bcrypt), CSRF, redirections sûres
   routers/         auth, listings, account, api
   templates/       pages HTML (Jinja2)

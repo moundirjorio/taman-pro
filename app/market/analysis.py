@@ -10,8 +10,8 @@ Prix du marché d'une annonce du site, par ordre de préférence :
    leur prix médian, et comme fourchette normale la moitié centrale de leurs prix ;
 2. sinon : estimation du modèle × rapport de son type de voiture (modèle, jamais la marque seule :
    une marque mélange des voitures trop différentes), avec la fourchette du modèle.
-Le modèle seul se trompe sur certaines voitures (ex. il surestime les modèles très récents) :
-les comparables, quand il y en a assez, disent ce que le marché demande vraiment.
+Un modèle d'estimation se trompe toujours sur certaines voitures : les comparables, quand il y en
+a assez, disent ce que le marché demande vraiment.
 
 Évolution du marché = rapport des 30 derniers jours / rapport des 30 jours précédents − 1.
 """
@@ -86,17 +86,22 @@ def _price_between(ad: dict, start: datetime, end: datetime) -> int | None:
     return seen[-1]["price"] if seen else None
 
 
-def build_market(ads: list[dict], as_of: datetime, estimate: Estimator) -> Market:
+def build_market(ads: list[dict], as_of: datetime, estimate_many: Callable[[list[dict]], list]) -> Market:
+    """estimate_many : estimations de plusieurs voitures en un appel (None pour une voiture inestimable)."""
     windows = {"now": (as_of - WINDOW, as_of), "prev": (as_of - 2 * WINDOW, as_of - WINDOW)}
     groups: dict[str, dict] = {}
     recent: dict[str, list] = {}
+    observed = []
     for ad in ads:
         prices = {name: _price_between(ad, *bounds) for name, bounds in windows.items()}
         if not any(prices.values()):
             continue
         if prices["now"] and compact(ad["model"]):
             recent.setdefault(_model_key(ad), []).append((ad.get("year"), ad.get("mileage_km"), prices["now"]))
-        guess = estimate(ad)
+        observed.append((ad, prices))
+
+    guesses = estimate_many([ad for ad, _ in observed]) if observed else []
+    for (ad, prices), guess in zip(observed, guesses):
         if guess is None or not guess.price_mad:
             continue
         for level, key in segment_keys(ad["brand"], ad["model"], ad.get("year")):

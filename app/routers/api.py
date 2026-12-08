@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from ..constants import BODY_TYPES, COLORS, CONDITIONS, FUELS, GEARBOXES, MIN_YEAR
+from ..constants import BODY_TYPES, COLORS, CONDITIONS, EQUIPMENT, FUELS, GEARBOXES, MIN_YEAR, ORIGINS
 from ..database import get_db
 from ..deps import object_id
 from ..search import parse_filters, search_listings
@@ -31,6 +31,7 @@ class ListingOut(BaseModel):
     condition: str | None
     first_hand: bool
     price_mad: int
+    previous_price_mad: int | None  # prix avant baisse, si le vendeur l'a baissé
     city: str
     status: str
     created_at: datetime
@@ -67,6 +68,7 @@ def _to_out(listing: dict, model=ListingOut, **extra):
         condition=listing.get("condition"),
         first_hand=listing.get("first_hand", False),
         price_mad=listing.get("price_mad", 0),
+        previous_price_mad=listing.get("previous_price_mad") if (listing.get("previous_price_mad") or 0) > listing.get("price_mad", 0) else None,
         city=listing.get("city", ""),
         status=listing.get("status", "active"),
         created_at=listing.get("created_at") or listing["_id"].generation_time,
@@ -105,13 +107,16 @@ class EstimateIn(BaseModel):
     mileage_km: int = Field(ge=0, le=1_500_000)
     fuel: Literal[tuple(FUELS)]
     gearbox: Literal[tuple(GEARBOXES)]
-    fiscal_power: int | None = Field(default=None, ge=1, le=60)
+    # Obligatoire : le modèle n'a jamais vu d'annonce sans puissance fiscale et surestime alors le prix
+    fiscal_power: int = Field(ge=1, le=60)
     horsepower: int | None = Field(default=None, ge=30, le=2000)
     condition: Literal[tuple(CONDITIONS)] | None = None
     body_type: Literal[tuple(BODY_TYPES)] | None = None
     color: Literal[tuple(COLORS)] | None = None
     first_hand: bool | None = None
-    city: str | None = Field(default=None, max_length=60)
+    # Facultatifs : précisent l'estimation quand le vendeur les renseigne
+    origin: Literal[tuple(ORIGINS)] | None = None
+    equipment: list[Literal[tuple(EQUIPMENT)]] | None = None
 
 
 class EstimateOut(BaseModel):
@@ -126,9 +131,11 @@ class EstimateOut(BaseModel):
 @router.post("/estimate", response_model=EstimateOut)
 async def estimate_price(car: EstimateIn):
     """Estimation du prix du marché (MAD) à partir des caractéristiques du véhicule."""
-    from ..pricing.estimator import EstimatorUnavailable, estimate
+    from ..pricing.estimator import EstimatorUnavailable, UnknownBrand, estimate
     try:
         result = await run_in_threadpool(estimate, car.model_dump())
     except EstimatorUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc))
+    except UnknownBrand as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     return EstimateOut(**vars(result))

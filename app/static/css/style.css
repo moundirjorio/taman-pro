@@ -230,6 +230,9 @@ textarea { resize: vertical; }
 .badge { position: absolute; top: 10px; left: 10px; padding: 3px 10px; border-radius: 999px; font-size: .8rem; font-weight: 700; }
 .badge-sold { background: var(--sold-bg); color: var(--sold-text); }
 .badge-lg { font-size: 1rem; padding: 6px 14px; }
+.price-drop { margin: -6px 0 10px; color: var(--muted); font-size: .85rem; }
+.price-drop s { font-variant-numeric: tabular-nums; }
+.price-drop-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-weight: 700; color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
 .photo-count { position: absolute; bottom: 8px; right: 8px; background: rgba(0, 0, 0, .6); color: #fff; font-size: .75rem; padding: 2px 8px; border-radius: 999px; }
 
 .pagination { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 24px; }

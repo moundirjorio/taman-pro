@@ -13,9 +13,17 @@ from ..templating import flash, render
 
 router = APIRouter()
 
+def _reset_session(request: Request) -> None:
+    # On garde les annonces déjà vues pour ne pas recompter une vue après connexion ou déconnexion
+    viewed = request.session.get("viewed")
+    request.session.clear()
+    if viewed:
+        request.session["viewed"] = viewed
+
+
 def _log_in(request: Request, user: dict) -> None:
     # Nouvelle session à la connexion (protège contre la fixation de session)
-    request.session.clear()
+    _reset_session(request)
     request.session["user_id"] = str(user["_id"])
 
 @router.get("/register")
@@ -79,6 +87,6 @@ async def login(request: Request, db = Depends(get_db), _: User | None = Depends
 async def logout(request: Request):
     form = await request.form()
     check_csrf(request, form.get("csrf_token"))
-    request.session.clear()
+    _reset_session(request)
     flash(request, "Vous êtes déconnecté.")
     return RedirectResponse("/", status_code=303)

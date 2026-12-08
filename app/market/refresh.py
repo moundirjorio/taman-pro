@@ -11,9 +11,13 @@ d'au moins 10 % du marché (au plus une fois tous les 14 jours, voir analysis.py
 import argparse
 import asyncio
 import sys
+import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
+
+from pymongo import UpdateOne
 
 from .. import alerts
 from ..pricing.estimator import EstimatorUnavailable, estimate as model_estimate
@@ -36,14 +40,70 @@ def _safe_estimate(car: dict):
         return model_estimate(car)
     except EstimatorUnavailable:
         raise
-    except Exception:  # une annonce mal formée ne doit pas arrêter tout le calcul
+    except Exception:  # marque inconnue, annonce mal formée : pas d'estimation pour cette voiture
         return None
 
 
+def _estimate_batch(cars: list[dict]) -> list:
+    """Estimations par paquets : une à une, le modèle est bien trop lent pour des milliers d'annonces.
+
+    estimate_many échoue en bloc sur une seule voiture inestimable (marque inconnue, année absente) :
+    elles sont écartées d'abord, et un paquet qui échoue quand même est refait voiture par voiture.
+    """
+    from ..pricing import estimator
+    from ..pricing.features import canonical
+    _, _, known = estimator._load()
+    usable = [i for i, car in enumerate(cars)
+              if car.get("year") and canonical(car.get("brand"), car.get("model"))[0] in known["brand"]]
+    results = [None] * len(cars)
+    for start in range(0, len(usable), 2000):
+        ids = usable[start:start + 2000]
+        try:
+            batch = estimator.estimate_many([cars[i] for i in ids])
+        except EstimatorUnavailable:
+            raise
+        except Exception:
+            batch = [_safe_estimate(cars[i]) for i in ids]
+        for i, guess in zip(ids, batch):
+            results[i] = guess
+    return results
+
+
+async def _with_estimates(db, ads: list[dict], estimate_many, version: str, save: bool) -> None:
+    """Ajoute à chaque annonce l'estimation du modèle (ad["estimate"]), calculée une seule fois par annonce
+    et par version du modèle : le modèle prend ~30 ms par voiture, trop pour tout recalculer chaque semaine."""
+    missing = [ad for ad in ads if (ad.get("estimate") or {}).get("version") != version]
+    if not missing:
+        return
+    if len(missing) > 500:
+        print(f"Estimation de {len(missing)} annonces du marché (environ {len(missing) * 0.03 / 60:.0f} min)…", flush=True)
+    started, ops = time.monotonic(), []
+    for start in range(0, len(missing), 2000):
+        chunk = missing[start:start + 2000]
+        for ad, guess in zip(chunk, estimate_many(chunk)):
+            ad["estimate"] = ({"version": version, "price": guess.price_mad, "low": guess.low_mad, "high": guess.high_mad}
+                              if guess and guess.price_mad else {"version": version, "price": None})
+            ops.append(UpdateOne({"_id": ad["_id"]}, {"$set": {"estimate": ad["estimate"]}}))
+        if len(missing) > 2000:
+            print(f"  {min(start + 2000, len(missing))}/{len(missing)} ({time.monotonic() - started:.0f} s)", flush=True)
+    if save:
+        for start in range(0, len(ops), 1000):
+            await db.market_ads.bulk_write(ops[start:start + 1000], ordered=False)
+
+
+def _cached(ads: list[dict]) -> list:
+    return [SimpleNamespace(price_mad=ad["estimate"]["price"], low_mad=ad["estimate"].get("low"),
+                            high_mad=ad["estimate"].get("high")) if ad["estimate"]["price"] else None for ad in ads]
+
+
 async def refresh(db, csv_ads: list[dict], *, as_of: datetime | None = None, now: datetime | None = None,
-                  dry_run: bool = False, estimate=_safe_estimate) -> Report:
+                  dry_run: bool = False, estimate=_safe_estimate, estimate_many=_estimate_batch,
+                  model_version: str | None = None) -> Report:
     report = Report()
     now = now or data.utcnow()
+    if model_version is None:
+        from ..pricing.estimator import model_info
+        model_version = str(model_info().get("trained_at"))
 
     if dry_run:
         ads = csv_ads
@@ -60,7 +120,10 @@ async def refresh(db, csv_ads: list[dict], *, as_of: datetime | None = None, now
     if report.as_of is None:
         return report
     report.market_ads = len(ads)
-    market = analysis.build_market(ads, report.as_of, estimate)
+    window_start = report.as_of - 2 * analysis.WINDOW
+    in_window = [ad for ad in ads if any(window_start < p["seen_at"] <= report.as_of for p in ad["prices"])]
+    await _with_estimates(db, in_window, estimate_many, model_version, save=not dry_run)
+    market = analysis.build_market(in_window, report.as_of, _cached)
     segments = market.segments
     report.segments = len(segments)
 

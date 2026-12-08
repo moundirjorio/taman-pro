@@ -38,7 +38,7 @@ def test_follower_is_notified_of_price_drop(client, other_client):
     assert fmt_mad(150000) in page and "Nouveau" not in page
 
     detail = other_client.get(f"/annonces/{listing_id}").text
-    assert "Prix baissé de " + fmt_mad(15000) in detail
+    assert "Prix en baisse de" in detail and fmt_mad(165000) in detail  # affichage de la baisse (main)
 
 
 def test_no_notification_without_price_change_or_after_unfollow(client, other_client):

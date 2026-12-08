@@ -17,6 +17,11 @@ def fake_estimate(price=180_000):
     return lambda car: SimpleNamespace(price_mad=price, low_mad=int(price * 0.9), high_mad=int(price * 1.1))
 
 
+def fake_many(price=180_000):
+    one = fake_estimate(price)
+    return lambda cars: [one(c) for c in cars]
+
+
 def ad(i, price, days_ago=5, brand="Dacia", model="Duster", year=2020, km=70_000):
     return {"_id": f"test:{brand}{model}{i}-{days_ago}", "brand": brand, "model": model, "year": year,
             "mileage_km": km, "fuel": "Diesel", "gearbox": "Manuelle", "fiscal_power": None, "horsepower": None,
@@ -39,7 +44,7 @@ def duster_market(n=20, price=190_000, prev_price=None):
 # --- Analyse ---------------------------------------------------------------
 
 def test_comparables_give_market_price_and_alert_when_off_market():
-    market = analysis.build_market(duster_market(), AS_OF, fake_estimate())
+    market = analysis.build_market(duster_market(), AS_OF, fake_many())
     check, alert = analysis.check_listing(listing(165_000), market, fake_estimate(), AS_OF)
     assert check["method"] == "comparables" and check["comparables"] == 20
     assert check["fair_price"] == 192_000 and check["gap"] < -0.10
@@ -52,18 +57,18 @@ def test_comparables_give_market_price_and_alert_when_off_market():
 def test_model_fallback_but_never_brand_only():
     # 15 annonces de la même voiture mais d'années trop éloignées : pas de comparables, groupe « modèle » utilisable
     ads = [ad(i, 150_000, year=2014) for i in range(15)]
-    market = analysis.build_market(ads, AS_OF, fake_estimate(150_000))
+    market = analysis.build_market(ads, AS_OF, fake_many(150_000))
     check, _ = analysis.check_listing(listing(165_000), market, fake_estimate(180_000), AS_OF)
     assert check["method"] == "model" and check["fair_price"] == 180_000  # rapport 1,0
 
     # Seule la marque a assez d'annonces : pas de prix du marché
     ads = [ad(i, 150_000, model=f"Autre{i}") for i in range(20)]
-    market = analysis.build_market(ads, AS_OF, fake_estimate(150_000))
+    market = analysis.build_market(ads, AS_OF, fake_many(150_000))
     assert analysis.check_listing(listing(165_000), market, fake_estimate(), AS_OF) is None
 
 
 def test_market_trend_is_measured_on_30_days():
-    market = analysis.build_market(duster_market(price=180_000, prev_price=200_000), AS_OF, fake_estimate())
+    market = analysis.build_market(duster_market(price=180_000, prev_price=200_000), AS_OF, fake_many())
     check, _ = analysis.check_listing(listing(200_000), market, fake_estimate(), AS_OF)
     assert round(check["trend"], 2) == -0.10
     assert analysis.market_move(check) == check["trend"]
@@ -71,7 +76,7 @@ def test_market_trend_is_measured_on_30_days():
 
 
 def test_cooldown_and_gap_growth():
-    market = analysis.build_market(duster_market(), AS_OF, fake_estimate())
+    market = analysis.build_market(duster_market(), AS_OF, fake_many())
     first, alert = analysis.check_listing(listing(165_000), market, fake_estimate(), AS_OF)
     assert alert
 
@@ -104,7 +109,7 @@ def test_csv_rows_are_cleaned():
 def _refresh(client, ads, **kw):
     from app.database import get_db
     return client.portal.call(partial(refresh, get_db(), ads, as_of=AS_OF, now=AS_OF + timedelta(days=1),
-                                      estimate=fake_estimate(), **kw))
+                                      estimate=fake_estimate(), estimate_many=fake_many(), model_version="test", **kw))
 
 
 def test_seller_gets_market_alert_and_can_adjust_or_keep(client):

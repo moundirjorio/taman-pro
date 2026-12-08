@@ -66,6 +66,9 @@
           <p class="sl-meta">{{ l.brand }}{% if l.year %} · {{ l.year }}{% endif %}{% if l.city %} · {{ l.city }}{% endif %}</p>
           <a href="/annonces/{{ l.id }}" class="my-title sl-title">{{ l.title }}</a>
           <div class="card-price sl-price">{{ l.price_mad | mad }}</div>
+          {% if l.price_drop_pct %}
+            <p class="price-drop"><span class="price-drop-pill">↓ {{ l.price_drop_pct }} %</span> <s>{{ l.previous_price_mad | mad }}</s></p>
+          {% endif %}
           <p class="muted small sl-sub">{{ l.views }} vue{{ 's' if l.views != 1 }} · publiée {{ l.created_at | timeago }}</p>
         </div>
         <div class="my-actions sl-actions">

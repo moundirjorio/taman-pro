@@ -215,7 +215,7 @@ def test_rejected_photo_on_edit_leaves_listing_untouched(client):
 
 
 ESTIMATE = {"brand": "Dacia", "model": "Duster", "year": 2020, "mileage_km": 76000, "fuel": "Diesel",
-            "gearbox": "Manuelle", "fiscal_power": 6, "condition": "Très bon", "city": "Rabat", "color": "Blanc"}
+            "gearbox": "Manuelle", "fiscal_power": 6, "condition": "Très bon", "color": "Blanc"}
 
 
 def test_estimate_price(client):
@@ -240,3 +240,41 @@ def test_estimate_price(client):
 def test_estimate_validation(client):
     r = client.post("/api/estimate", json={**ESTIMATE, "fuel": "Charbon"})
     assert r.status_code == 422
+    r = client.post("/api/estimate", json={k: v for k, v in ESTIMATE.items() if k != "fiscal_power"})
+    assert r.status_code == 422
+    r = client.post("/api/estimate", json={**ESTIMATE, "origin": "Lune"})
+    assert r.status_code == 422
+    r = client.post("/api/estimate", json={**ESTIMATE, "equipment": ["Fusée"]})
+    assert r.status_code == 422
+
+
+def test_estimate_optional_fields(client):
+    pytest.importorskip("lightgbm")
+    plain = client.post("/api/estimate", json=ESTIMATE).json()
+    r = client.post("/api/estimate", json={**ESTIMATE, "origin": "Importée neuve", "equipment": ["Intérieur cuir", "Toit ouvrant"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["price_mad"] != plain["price_mad"]
+
+
+def test_estimate_unknown_brand_or_model(client):
+    pytest.importorskip("lightgbm")
+    # Marque absente des données, ou « Autre » : pas de prix, un message à afficher
+    for brand in ("Marque Inconnue", "Autre"):
+        r = client.post("/api/estimate", json={**ESTIMATE, "brand": brand, "model": "Modele Inconnu"})
+        assert r.status_code == 422
+        assert "Pas assez de données" in r.json()["detail"]
+
+    # Marque connue, modèle inconnu : estimation possible, avec une fiabilité faible
+    r = client.post("/api/estimate", json={**ESTIMATE, "model": "Modele Inconnu"})
+    assert r.status_code == 200, r.text
+    assert r.json()["confidence"] == "faible" and r.json()["comparables"] == 0
+
+    # Nom qui commence seulement comme un modèle connu : pas remplacé par ce modèle
+    for brand, model in (("BMW", "X"), ("BYD", "Seal")):
+        est = client.post("/api/estimate", json={**ESTIMATE, "brand": brand, "model": model}).json()
+        assert est["confidence"] == "faible" and est["comparables"] == 0
+
+    # Nom exact et variante d'écriture du site : toujours reconnus
+    for model in ("X6", "3"):
+        est = client.post("/api/estimate", json={**ESTIMATE, "brand": "BMW", "model": model}).json()
+        assert est["comparables"] > 0

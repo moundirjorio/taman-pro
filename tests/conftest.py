@@ -63,8 +63,18 @@ def memory_backend(monkeypatch):
     """
     if os.getenv("TAMAN_TEST_MEMORY") != "1":
         return
+    from mongomock.collection import BulkOperationBuilder
     from mongomock_motor import AsyncMongoMockClient
     from app import database, main, photos
+
+    # pymongo ≥ 4.11 passe sort= aux UpdateOne de bulk_write ; mongomock 4.3 (dernière version) ne le connaît pas
+    add_update = BulkOperationBuilder.add_update
+
+    def add_update_without_sort(self, *args, sort=None, **kwargs):
+        assert sort is None, "tri dans bulk_write non pris en charge par mongomock"
+        return add_update(self, *args, **kwargs)
+
+    monkeypatch.setattr(BulkOperationBuilder, "add_update", add_update_without_sort)
 
     async def connect():
         database.db.client = AsyncMongoMockClient()

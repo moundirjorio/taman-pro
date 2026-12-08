@@ -124,12 +124,16 @@ def validate_listing(form: FormData) -> tuple[dict, dict]:
     for key, choices, message in (
         ("body_type", BODY_TYPES, "Choisissez une carrosserie."),
         ("color", COLORS, "Choisissez une couleur."),
-        ("condition", CONDITIONS, "Indiquez l'état du véhicule."),
     ):
-        value = _text(form, key)
-        if value not in choices:
+        value = _text(form, key) or None
+        if value is not None and value not in choices:
             errors[key] = message
         data[key] = value
+
+    condition = _text(form, "condition")
+    if condition not in CONDITIONS:
+        errors["condition"] = "Indiquez l'état du véhicule."
+    data["condition"] = condition
 
     data["first_hand"] = form.get("first_hand") == "on"
 
