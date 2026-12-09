@@ -133,3 +133,19 @@ def test_optional_fields_can_be_partial():
     assert estimate({**CLIO, "equipment": []}) == blank
     assert estimate({**CLIO, "origin": "WW au Maroc"}).price_mad > 0
     assert estimate({**CLIO, "equipment": ["Climatisation"]}).price_mad > 0
+
+
+def test_same_prices_without_native_lightgbm(monkeypatch):
+    """Vercel : lightgbm ne se charge pas (libgomp absent) ; le calcul numpy de trees.py doit donner les mêmes prix."""
+    import sys
+    from app.pricing import estimator
+    from app.pricing.trees import TextModel
+
+    expected = [estimate(car) for car in CARS]
+    monkeypatch.setitem(sys.modules, "lightgbm", None)  # import lightgbm -> échec, comme sur Vercel
+    estimator._load.cache_clear()
+    try:
+        assert isinstance(estimator._load()[1]["main"], TextModel)
+        assert [estimate(car) for car in CARS] == expected
+    finally:
+        estimator._load.cache_clear()

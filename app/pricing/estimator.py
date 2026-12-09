@@ -35,19 +35,32 @@ class Estimate:
     ignored: list[str] = field(default_factory=list)
 
 
+def _booster_class():
+    """lightgbm s'il fonctionne ; sinon le même calcul en numpy (trees.py), au résultat identique.
+
+    Sur Vercel, lightgbm s'installe mais sa bibliothèque native ne se charge pas (libgomp absent) : ce n'est
+    pas une ImportError mais une OSError, d'où le « except Exception »."""
+    try:
+        import lightgbm
+        return lambda text: lightgbm.Booster(model_str=text)
+    except Exception:
+        from .trees import TextModel
+        return TextModel
+
+
 @lru_cache(maxsize=1)
 def _load():
     try:
         import pandas  # noqa: F401  nécessaire pour préparer les caractéristiques
-        import lightgbm
     except ImportError as exc:
-        raise EstimatorUnavailable("lightgbm n'est pas installé (pip install -r requirements.txt).") from exc
+        raise EstimatorUnavailable("pandas n'est pas installé (pip install -r requirements.txt).") from exc
     meta_path = MODEL_DIR / "meta.json"
     paths = {name: MODEL_DIR / file for name, file in MODEL_FILES.items()}
     if not (meta_path.exists() and all(p.exists() for p in paths.values())):
         raise EstimatorUnavailable("Modèle absent : lancez « python -m app.pricing.train ».")
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    boosters = {name: lightgbm.Booster(model_str=p.read_text(encoding="utf-8")) for name, p in paths.items()}
+    booster = _booster_class()
+    boosters = {name: booster(p.read_text(encoding="utf-8")) for name, p in paths.items()}
     known = {col: set(values) for col, values in meta["vocab"].items()}
     return meta, boosters, known
 
