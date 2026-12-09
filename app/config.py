@@ -18,7 +18,8 @@ def _with_database(uri: str, name: str) -> str:
 def _load_mongodb_url() -> str:
     url = os.getenv("MONGODB_URL")
     if url:
-        return url
+        # Sans nom de base dans l'URI, pymongo refuse de démarrer (« No default database defined »)
+        return url if urlsplit(url).path.strip("/") else _with_database(url, "taman_pro")
     # Load from atlas-credentials.env
     creds_file = BASE_DIR / "atlas-credentials.env"
     if creds_file.exists():
